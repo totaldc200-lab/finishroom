@@ -83,6 +83,7 @@ async function withPage(opts, fn) {
   const seen = { hosts: new Set(), csp: [], errors: [] };
   page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); });
   page.on('pageerror', e => seen.errors.push(e.message));
+  await page.addInitScript(() => { window.__FR_TEST = true; });
   await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
   await page.route('**/*', async r => {
     const u = new URL(r.request().url()); seen.hosts.add(u.hostname);
@@ -149,6 +150,21 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
   record('no requests to unexpected hosts', stray.length === 0, stray.join(', '));
   record('no CSP / integrity violations', seen.csp.length === 0, seen.csp.slice(0, 3).join(' | '));
 
+  // F-04: public page exposes no test hook, and a forged __FR_LOCAL off localhost does not enable local mode
+  {
+    const browser = await chromium.launch(); const page = await browser.newPage(); const posts = [];
+    await page.addInitScript(() => { window.__FR_LOCAL = true; });
+    await page.route('**/*', r => { const u = new URL(r.request().url());
+      if (u.hostname === 'app.test' && u.pathname === '/') return r.fulfill({ body: fs.readFileSync(path.join(ROOT, 'index.html')), contentType: 'text/html' });
+      if (u.pathname.startsWith('/api/')) posts.push(u.pathname);
+      if (u.hostname === 'cdn.jsdelivr.net') { const m = u.pathname.replace(/^\/npm\//, ''); const f = cdnFiles[m]; return f ? r.fulfill({ body: fs.readFileSync(f), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, body: '' }); }
+      return r.abort(); });
+    await page.goto('https://app.test/'); await page.waitForTimeout(500);
+    record('no test hook on public page', await page.evaluate(() => typeof window.__fr === 'undefined'));
+    if (media.h264) { await page.setInputFiles('#clip-input', media.h264).catch(() => {}); await page.waitForTimeout(3000); }
+    record('forged local mode sends nothing to /api', posts.length === 0, posts.join(', '));
+    await browser.close();
+  }
   // 3. tamper
   if (media.h264) await withPage({ tamper: true }, async (page, s) => {
     const r = await load(page, 'h264.mp4');

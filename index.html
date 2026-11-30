@@ -1167,7 +1167,8 @@ async function openLocal(file){
   close(){}
  };
 }
-const isLocal=()=>typeof window!=="undefined"&&!!window.__FR_LOCAL;
+// Local mode only on this machine: a page served from anywhere else never sends files to /api/*.
+const isLocal=()=>typeof window!=="undefined"&&!!window.__FR_LOCAL&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 module.exports={openMedia:file=>isLocal()?openLocal(file):openMedia(file),isLocal};
 
 });
@@ -1498,8 +1499,8 @@ document.addEventListener("drop",e=>{e.preventDefault();const f=[...e.dataTransf
 // Anything that slips through still ends up as a message instead of a dead page.
 window.addEventListener("unhandledrejection",e=>{state.busy=false;setStatus(String(e.reason&&e.reason.message||e.reason));render();});
 render();
-// Test hooks (used by automated checks).
-window.__fr={state,
+// Test hooks for automated checks only: off unless the test runner sets window.__FR_TEST before load.
+if(window.__FR_TEST)window.__fr={state,
  load:async(urls,asRef)=>{const files=[];for(const u of urls){const b=await (await fetch(u)).blob();files.push(new File([b],u.split("/").pop().split("?")[0],{type:b.type||"video/mp4"}));}
   await guard(()=>asRef?setReferenceFile(files):addClips(files),asRef?"ref":"clip");return state.clips.length;},
  exportBlob:async i=>{const c=state.clips[i];window.__frProgress=0;return exportClip(c.file,scenesOf(c),LUT_SIZE,null,p=>{window.__frProgress=p;});}};
