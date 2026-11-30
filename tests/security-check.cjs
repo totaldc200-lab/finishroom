@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// FinishRoom self-test: runs the real index.html in headless Chromium and checks the security promises.
+//   node tests/security-check.cjs            (needs: node, playwright, npm, ffmpeg)
+// Checks
+//   1. integrity: every importmap hash equals the sha384 of the published npm file
+//   2. function: H.264 / 10-bit HEVC / ProRes open, H.264 exports
+//   3. tamper: a modified CDN file is refused by the browser
+//   4. limits: an over-8K video is refused with a message
+//   5. fuzz: broken / random files fail cleanly within a time limit and the page stays responsive
+//   6. privacy: no request leaves for a host outside the allow-list, no CSP violation
+// CDN requests are answered from npm tarballs (same bytes jsDelivr serves), so it works offline from the CDN.
+'use strict';
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const CACHE = path.join(__dirname, '.cache');
+const MEDIA = path.join(CACHE, 'media');
+const ALLOWED_HOSTS = new Set(['app.test', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+const STEP_TIMEOUT = 60000;
+fs.mkdirSync(MEDIA, { recursive: true });
+
+const results = [];
+const record = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
+
+// ---------- 1. integrity hashes vs npm ----------
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+const cdnFiles = {}; // url path after /npm/ -> local file
+function npmFile(spec, file) {
+  const dir = path.join(CACHE, 'npm', spec.replace(/[@/]/g, '_'));
+  if (!fs.existsSync(path.join(dir, 'package'))) {
+    fs.mkdirSync(dir, { recursive: true });
+    const tgz = execFileSync('npm', ['pack', spec, '--silent', '--pack-destination', dir], { encoding: 'utf8' }).trim().split('\n').pop();
+    execFileSync('tar', ['xzf', path.join(dir, tgz), '-C', dir]);
+  }
+  return path.join(dir, 'package', file);
+}
+for (const [url, want] of Object.entries(map.integrity || {})) {
+  const m = url.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/);
+  if (!m) { record(`integrity ${url}`, false, 'not a jsDelivr npm URL'); continue; }
+  try {
+    const f = npmFile(m[1], m[2]);
+    const got = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(f)).digest('base64');
+    cdnFiles[`${m[1]}/${m[2]}`] = f;
+    record(`integrity ${m[1]}/${path.basename(m[2])}`, got === want, got === want ? '' : `importmap ${want} != npm ${got}`);
+  } catch (e) { record(`integrity ${url}`, false, e.message.split('\n')[0]); }
+}
+// every CDN URL used in code must be covered by the importmap integrity list
+for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]+/g) || [])) {
+  if (!(u in (map.integrity || {})) && !/\.wasm\.mjs$/.test(u)) record(`integrity covers ${u}`, false, 'URL used without a hash');
+}
+
+// ---------- test media ----------
+const ff = (out, args) => { const p = path.join(MEDIA, out); if (!fs.existsSync(p)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args, p]); return p; };
+const media = {};
+try {
+  media.h264 = ff('h264.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=3:r=24', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  media.hevc10 = ff('hevc10.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=2:r=24', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-x265-params', 'log-level=error']);
+  media.prores = ff('prores.mov', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=2:r=24', '-c:v', 'prores_ks', '-profile:v', '2']);
+  media.aac = ff('h264-aac.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=3:r=24', '-f', 'lavfi', '-i', 'sine=f=440:d=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
+  media.huge = ff('huge.mp4', ['-f', 'lavfi', '-i', 'color=gray:s=8704x4608:d=0.1:r=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+} catch (e) { record('generate test media (ffmpeg)', false, e.message.split('\n')[0]); }
+// fuzz inputs, seeded so runs are reproducible
+let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+const fuzz = {};
+if (media.h264 && media.hevc10) {
+  const h = fs.readFileSync(media.h264), v = fs.readFileSync(media.hevc10);
+  const flip = (buf, n) => { const b = Buffer.from(buf); for (let i = 0; i < n; i++) b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256); return b; };
+  fuzz['empty.mp4'] = Buffer.alloc(0);
+  fuzz['garbage.mp4'] = Buffer.from(Array.from({ length: 65536 }, () => Math.floor(rnd() * 256)));
+  fuzz['truncated.mp4'] = h.subarray(0, h.length >> 1);
+  fuzz['header-only.mp4'] = h.subarray(0, 2048);
+  for (let i = 0; i < 4; i++) fuzz[`flip-h264-${i}.mp4`] = flip(h, 40);
+  for (let i = 0; i < 4; i++) fuzz[`flip-hevc-${i}.mp4`] = flip(v, 40);
+  for (const [n, b] of Object.entries(fuzz)) fs.writeFileSync(path.join(MEDIA, n), b);
+}
+
+// ---------- browser ----------
+async function withPage(opts, fn) {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const seen = { hosts: new Set(), csp: [], errors: [] };
+  page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); });
+  page.on('pageerror', e => seen.errors.push(e.message));
+  await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
+  await page.route('**/*', async r => {
+    const u = new URL(r.request().url()); seen.hosts.add(u.hostname);
+    if (u.hostname === 'app.test') {
+      const f = u.pathname === '/' ? path.join(ROOT, 'index.html') : path.join(MEDIA, path.basename(u.pathname));
+      return r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.html') ? 'text/html' : 'application/octet-stream' });
+    }
+    if (u.hostname === 'cdn.jsdelivr.net') {
+      const local = cdnFiles[u.pathname.replace(/^\/npm\//, '')] || (() => {
+        const m = u.pathname.match(/^\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/); try { return m && npmFile(m[1], m[2]); } catch { return null; } })();
+      if (!local || !fs.existsSync(local)) return r.fulfill({ status: 404, body: '' });
+      let body = fs.readFileSync(local); if (opts.tamper) body = Buffer.concat([body, Buffer.from('\n//tampered')]);
+      return r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
+    }
+    return r.abort();
+  });
+  await page.goto('https://app.test/');
+  await page.waitForFunction(() => !!window.__fr, null, { timeout: STEP_TIMEOUT });
+  try { await fn(page, seen); } finally { await browser.close(); }
+  return seen;
+}
+const load = (page, name) => page.evaluate(async u => {
+  const before = window.__fr.state.clips.length;
+  try { await window.__fr.load([u]); } catch (e) { return { added: 0, msg: 'threw ' + e.message }; }
+  return { added: window.__fr.state.clips.length - before, msg: window.__fr.state.status.clip };
+}, '/media/' + name);
+const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error(`timeout ${ms}ms`)), ms))]);
+
+(async () => {
+  // 2. function + 4. limits + 6. privacy
+  const seen = await withPage({}, async page => {
+    for (const k of ['h264', 'hevc10', 'prores']) {
+      if (!media[k]) continue;
+      try { const r = await timed(load(page, path.basename(media[k])), STEP_TIMEOUT); record(`open ${k}`, r.added === 1, r.msg); }
+      catch (e) { record(`open ${k}`, false, e.message); }
+    }
+    try {
+      const size = await timed(page.evaluate(async () => { const b = await window.__fr.exportBlob(0); return b && (b.size || b.byteLength) || 0; }), STEP_TIMEOUT * 2);
+      record('export h264', size > 1000, `${size} bytes`);
+    } catch (e) { record('export h264', false, e.message); }
+    // audio survives export with video/audio durations in sync (mediabunny 1.66.5 changed AAC priming handling)
+    if (media.aac) try {
+      const r = await load(page, 'h264-aac.mp4');
+      const idx = await page.evaluate(() => window.__fr.state.clips.length - 1);
+      const b64 = await timed(page.evaluate(async i => { const b = await window.__fr.exportBlob(i); const u = new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b.buffer || b);
+        let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000)); return btoa(s); }, idx), STEP_TIMEOUT * 2);
+      const out = path.join(CACHE, 'export-aac.mp4'); fs.writeFileSync(out, Buffer.from(b64, 'base64'));
+      const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration', '-of', 'json', out], { encoding: 'utf8' })).streams;
+      const v = probe.find(x => x.codec_type === 'video'), a = probe.find(x => x.codec_type === 'audio');
+      const ok = r.added === 1 && v && a && Math.abs(+v.duration - +a.duration) < 0.1;
+      record('export keeps audio in sync', ok, a ? `video ${v && v.duration}s / audio ${a.duration}s` : 'no audio track in export');
+    } catch (e) { record('export keeps audio in sync', false, e.message); }
+    if (media.huge) { const r = await load(page, 'huge.mp4'); record('reject over-8K', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), r.msg); }
+    // 5. fuzz
+    for (const n of Object.keys(fuzz)) {
+      try {
+        const r = await timed(load(page, n), STEP_TIMEOUT);
+        const alive = await timed(page.evaluate(() => 1 + 1), 5000);
+        record(`fuzz ${n}`, alive === 2, r.added ? 'accepted (decoded partially)' : 'refused cleanly');
+      } catch (e) { record(`fuzz ${n}`, false, e.message); }
+    }
+  });
+  const stray = [...seen.hosts].filter(h => !ALLOWED_HOSTS.has(h));
+  record('no requests to unexpected hosts', stray.length === 0, stray.join(', '));
+  record('no CSP / integrity violations', seen.csp.length === 0, seen.csp.slice(0, 3).join(' | '));
+
+  // 3. tamper
+  if (media.h264) await withPage({ tamper: true }, async (page, s) => {
+    const r = await load(page, 'h264.mp4');
+    record('tampered CDN file refused', r.added === 0 && s.csp.some(t => /integrity/i.test(t)), r.msg);
+  });
+
+  const failed = results.filter(r => !r.ok);
+  fs.writeFileSync(path.join(CACHE, 'last-result.json'), JSON.stringify({ date: new Date().toISOString(), results }, null, 1));
+  console.log(`\n${results.length - failed.length}/${results.length} passed`);
+  process.exit(failed.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
