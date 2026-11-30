@@ -8,7 +8,7 @@
 3. 기준선 테스트를 돌립니다: `node tests/security-check.cjs` (필요: node, playwright, npm, ffmpeg)
 
 ## 작업 중
-- 작업용 브랜치: `ccr-7f9d7924-5dyc1m`(Claude). 다른 에이전트는 자기 브랜치를 쓰고 `main`에 직접 푸시하지 않습니다. `main` 머지는 사람이 합니다.
+- 작업용 브랜치: `ccr-7f9d7924-5dyc1m`(Claude). 다른 에이전트는 원칙적으로 자기 브랜치를 씁니다. 2026-11-30 소유자 지시에 따라 ChatGPT/Codex의 `main` 직접 푸시와 PR 머지를 허용합니다. 변경 내용과 테스트 결과를 확인하고 HANDOFF에 기록합니다. 앱 코드 변경 시 전체 테스트 통과 규칙과 force-push 금지는 유지합니다.
 - 앱 코드(`index.html`)를 바꿀 때는 `tests/security-check.cjs`가 **전부 통과**해야 커밋할 수 있습니다.
 - CDN 라이브러리 버전을 올리면 importmap의 `integrity` 해시도 함께 바꿉니다. 해시는 `npm pack` 결과 파일의 sha384로 계산합니다. 테스트가 해시 불일치를 잡아냅니다.
 - UI 문구는 ko/en/zh 세 언어를 모두 바꿉니다.
