@@ -10,7 +10,7 @@
 | F-09 | 2026-11-05 | Med | 수정(브랜치) | mediabunny·prores 1.65.2로 업그레이드, integrity 해시 갱신 |
 | F-10 | 2026-11-06 | Info | 확인 필요 | Safari의 importmap integrity 관련 WebKit 버그. PR #1 머지 전 실제 Safari 확인 |
 | F-11 | 2026-11-09 | Low | 주시 | libav-hevc 내장 FFmpeg(6.x 추정)가 2026-09 이후 갱신 안 됨 |
-| F-12 | 2026-11-14 | Low | 미해결 | mediabunny·prores 1.66.4~1.66.5 업그레이드(비정상 입력·멈춤 수정, 일부 동작 변경) |
+| F-12 | 2026-11-14 | Low | 수정(브랜치) | mediabunny·prores 1.66.5로 업그레이드, `tests/security-check.cjs` 25/25 통과 |
 | F-03 | 2026-11-04 | Low | 미해결 | Google Fonts 프라이버시 |
 | F-04 | 2026-11-04 | Low | 미해결 | 로컬 모드·테스트 훅이 공개 빌드에 존재 |
 | F-06 | 2026-11-04 | Low | 수정(브랜치) | `<meta name="referrer" content="no-referrer">` |
@@ -18,3 +18,14 @@
 | F-08 | 2026-11-04 | Info | 종결 | setStatus textContent 확인(XSS 경로 없음) |
 
 > 2026-11-04 수정분은 `ccr-7f9d7924-5dyc1m` 브랜치에 있음. main에 합쳐야 배포됨.
+
+## 자동 검증
+`node tests/security-check.cjs` (필요: node, playwright, npm, ffmpeg). 다음 항목을 확인합니다.
+- importmap 해시와 npm 원본 일치
+- H.264·10비트 HEVC·ProRes 열기, 내보내기, 오디오 싱크
+- 변조된 CDN 파일 차단
+- 8K 초과 파일 거절
+- 깨진 파일 12종(fuzz) 처리
+- 허용되지 않은 외부 전송 없음, CSP 위반 없음
+
+결과는 `tests/.cache/last-result.json`에 저장됩니다.
