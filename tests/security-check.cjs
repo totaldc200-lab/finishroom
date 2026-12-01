@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // FinishRoom self-test: runs the real index.html in headless Chromium and checks the security promises.
 //   node tests/security-check.cjs            (needs: node, playwright, npm, ffmpeg)
+//   FR_BROWSER_CHANNEL=chrome node tests/security-check.cjs   (macOS: use installed Chrome for H.264/AAC)
 // Checks
 //   1. integrity: every importmap hash equals the sha384 of the published npm file
 //   2. function: H.264 / 10-bit HEVC / ProRes open, H.264 exports
@@ -18,6 +19,8 @@ const CACHE = path.join(__dirname, '.cache');
 const MEDIA = path.join(CACHE, 'media');
 const ALLOWED_HOSTS = new Set(['app.test', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com']);
 const STEP_TIMEOUT = 60000;
+// FR_BROWSER_CHANNEL=chrome uses installed Google Chrome (has H.264/AAC); Playwright's bundled Chromium on macOS lacks them.
+const LAUNCH = process.env.FR_BROWSER_CHANNEL ? { channel: process.env.FR_BROWSER_CHANNEL } : {};
 fs.mkdirSync(MEDIA, { recursive: true });
 
 const results = [];
@@ -51,6 +54,21 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]
   if (!(u in (map.integrity || {})) && !/\.wasm\.mjs$/.test(u)) record(`integrity covers ${u}`, false, 'URL used without a hash');
 }
 
+// ---------- static guards: security settings must survive a rebuild from the app source ----------
+{
+  const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
+  const dir = n => ((csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1));
+  record('guard: CSP meta present', !!csp);
+  const conn = dir('connect-src');
+  record('guard: CSP connect-src limited to self/blob/data', conn.length > 0 && conn.every(x => ["'self'", 'blob:', 'data:'].includes(x)), conn.join(' '));
+  record('guard: CSP default-src none, no wildcards', dir('default-src').join(' ') === "'none'" && !/(^|\s)\*(\s|;|$)|https:\s|http:\s/.test(csp + ' '));
+  record('guard: CSP base-uri/form-action/object-src locked', ["base-uri", "form-action", "object-src"].every(d => dir(d).join(' ') === "'none'"));
+  record('guard: referrer no-referrer', /<meta name="referrer" content="no-referrer">/.test(html));
+  record('guard: test hook gated by __FR_TEST', /if\(window\.__FR_TEST\)window\.__fr=/.test(html) && !/[^)]window\.__fr=\{/.test(html.replace(/if\(window\.__FR_TEST\)window\.__fr=\{/g, '')));
+  record('guard: local mode limited to localhost', /__FR_LOCAL&&\/\^\(localhost/.test(html));
+  record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
+}
+
 // ---------- test media ----------
 const ff = (out, args) => { const p = path.join(MEDIA, out); if (!fs.existsSync(p)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args, p]); return p; };
 const media = {};
@@ -78,7 +96,7 @@ if (media.h264 && media.hevc10) {
 
 // ---------- browser ----------
 async function withPage(opts, fn) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(LAUNCH);
   const page = await browser.newPage();
   const seen = { hosts: new Set(), csp: [], errors: [] };
   page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); });
@@ -152,7 +170,7 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
 
   // F-04: public page exposes no test hook, and a forged __FR_LOCAL off localhost does not enable local mode
   {
-    const browser = await chromium.launch(); const page = await browser.newPage(); const posts = [];
+    const browser = await chromium.launch(LAUNCH); const page = await browser.newPage(); const posts = [];
     await page.addInitScript(() => { window.__FR_LOCAL = true; });
     await page.route('**/*', r => { const u = new URL(r.request().url());
       if (u.hostname === 'app.test' && u.pathname === '/') return r.fulfill({ body: fs.readFileSync(path.join(ROOT, 'index.html')), contentType: 'text/html' });
