@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const CACHE = path.join(__dirname, '.cache');
 const MEDIA = path.join(CACHE, 'media');
-const ALLOWED_HOSTS = new Set(['app.test', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+const ALLOWED_HOSTS = new Set(['app.test', 'cdn.jsdelivr.net']);
 const STEP_TIMEOUT = 60000;
 // FR_BROWSER_CHANNEL=chrome uses installed Google Chrome (has H.264/AAC); Playwright's bundled Chromium on macOS lacks them.
 const LAUNCH = process.env.FR_BROWSER_CHANNEL ? { channel: process.env.FR_BROWSER_CHANNEL } : {};
@@ -49,9 +49,18 @@ for (const [url, want] of Object.entries(map.integrity || {})) {
     record(`integrity ${m[1]}/${path.basename(m[2])}`, got === want, got === want ? '' : `importmap ${want} != npm ${got}`);
   } catch (e) { record(`integrity ${url}`, false, e.message.split('\n')[0]); }
 }
-// every CDN URL used in code must be covered by the importmap integrity list
+// <link> stylesheets from the CDN must carry integrity matching npm
+for (const [, href, want] of html.matchAll(/<link[^>]*href="(https:\/\/cdn\.jsdelivr\.net\/npm\/[^"]+)"[^>]*integrity="([^"]+)"/g)) {
+  const m = href.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/);
+  try { const f = npmFile(m[1], m[2]); const got = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(f)).digest('base64');
+    cdnFiles[`${m[1]}/${m[2]}`] = f; record(`integrity ${m[1]}/${m[2]}`, got === want, got === want ? '' : `html ${want} != npm ${got}`); }
+  catch (e) { record(`integrity ${href}`, false, e.message.split('\n')[0]); }
+}
+for (const [tag] of html.matchAll(/<link[^>]*href="https?:\/\/[^"]+"[^>]*>/g)) if (!/integrity="sha384-/.test(tag) && !/rel="preconnect"/.test(tag)) record(`integrity on ${tag.slice(0, 80)}`, false, 'external <link> without integrity');
+// every CDN URL used in code must be covered by an integrity hash
+const linked = new Set([...html.matchAll(/<link[^>]*href="([^"]+)"[^>]*integrity=/g)].map(m => m[1]));
 for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]+/g) || [])) {
-  if (!(u in (map.integrity || {})) && !/\.wasm\.mjs$/.test(u)) record(`integrity covers ${u}`, false, 'URL used without a hash');
+  if (!(u in (map.integrity || {})) && !linked.has(u) && !/\.wasm\.mjs$/.test(u)) record(`integrity covers ${u}`, false, 'URL used without a hash');
 }
 
 // ---------- static guards: security settings must survive a rebuild from the app source ----------
@@ -66,6 +75,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]
   record('guard: referrer no-referrer', /<meta name="referrer" content="no-referrer">/.test(html));
   record('guard: test hook gated by __FR_TEST', /if\(window\.__FR_TEST\)window\.__fr=/.test(html) && !/[^)]window\.__fr=\{/.test(html.replace(/if\(window\.__FR_TEST\)window\.__fr=\{/g, '')));
   record('guard: local mode limited to localhost', /__FR_LOCAL&&\/\^\(localhost/.test(html));
+  record('guard: no Google Fonts (privacy, F-03)', !/fonts\.(googleapis|gstatic)\.com/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
 }
 
@@ -94,6 +104,7 @@ if (media.h264 && media.hevc10) {
   for (const [n, b] of Object.entries(fuzz)) fs.writeFileSync(path.join(MEDIA, n), b);
 }
 
+const ctype = f => /\.css$/.test(f) ? 'text/css' : /\.woff2$/.test(f) ? 'font/woff2' : /\.woff$/.test(f) ? 'font/woff' : 'text/javascript';
 // ---------- browser ----------
 async function withPage(opts, fn) {
   const browser = await chromium.launch(LAUNCH);
@@ -114,7 +125,7 @@ async function withPage(opts, fn) {
         const m = u.pathname.match(/^\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/); try { return m && npmFile(m[1], m[2]); } catch { return null; } })();
       if (!local || !fs.existsSync(local)) return r.fulfill({ status: 404, body: '' });
       let body = fs.readFileSync(local); if (opts.tamper) body = Buffer.concat([body, Buffer.from('\n//tampered')]);
-      return r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
+      return r.fulfill({ body, contentType: ctype(local), headers: { 'access-control-allow-origin': '*' } });
     }
     return r.abort();
   });
@@ -133,6 +144,8 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
 (async () => {
   // 2. function + 4. limits + 6. privacy
   const seen = await withPage({}, async page => {
+    const fontsOk = await page.evaluate(async () => Promise.all(['400 16px "IBM Plex Sans KR"', '600 16px "IBM Plex Sans KR"', '500 16px "IBM Plex Mono"'].map(async f => (await document.fonts.load(f, '가A')).length > 0 && document.fonts.check(f, '가A'))));
+    record('fonts load from pinned CDN', fontsOk.every(Boolean), JSON.stringify(fontsOk));
     for (const k of ['h264', 'hevc10', 'prores']) {
       if (!media[k]) continue;
       try { const r = await timed(load(page, path.basename(media[k])), STEP_TIMEOUT); record(`open ${k}`, r.added === 1, r.msg); }
@@ -175,7 +188,7 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     await page.route('**/*', r => { const u = new URL(r.request().url());
       if (u.hostname === 'app.test' && u.pathname === '/') return r.fulfill({ body: fs.readFileSync(path.join(ROOT, 'index.html')), contentType: 'text/html' });
       if (u.pathname.startsWith('/api/')) posts.push(u.pathname);
-      if (u.hostname === 'cdn.jsdelivr.net') { const m = u.pathname.replace(/^\/npm\//, ''); const f = cdnFiles[m]; return f ? r.fulfill({ body: fs.readFileSync(f), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, body: '' }); }
+      if (u.hostname === 'cdn.jsdelivr.net') { const m = u.pathname.replace(/^\/npm\//, ''); const f = cdnFiles[m]; return f ? r.fulfill({ body: fs.readFileSync(f), contentType: ctype(f), headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, body: '' }); }
       return r.abort(); });
     await page.goto('https://app.test/'); await page.waitForTimeout(500);
     record('no test hook on public page', await page.evaluate(() => typeof window.__fr === 'undefined'));

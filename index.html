@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FinishRoom 종편실</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- integrity: the CDN files must match these hashes byte for byte, or the browser refuses to run them. Update together with the versions. -->
 <script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs"},"integrity":{
@@ -12,8 +12,10 @@
 "https://cdn.jsdelivr.net/npm/@suemor/libav-hevc@0.1.1/dist/libav-6.10.9.0-decoder-hevc.mjs":"sha384-wnYsXOKrqjwTE/phlpeHh4ZvA5maux3CNElzdMAy5CwG6UVth2UMHp1fTB4OWsEz",
 "https://cdn.jsdelivr.net/npm/@suemor/libav-hevc@0.1.1/dist/libav-6.10.9.0-decoder-hevc.wasm.mjs":"sha384-meN8NntSBVo+vNdnUjmlCY9DgsywYxnXos/zzk80PoboC/j1PV8bVXt2HP3M32zU"}}</script>
 <meta name="description" content="Make every clip look like your reference: automatic color matching in the browser.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<!-- Fonts from jsDelivr (same CDN as the code), pinned by integrity; no request goes to Google. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@5.3.0/400.css" integrity="sha384-qLVaqLxeq6qZ/E40xWR0e+qVlNdUzJDclNn1c7c/YVr3Z54kjleakgc1mPj3zxsF" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@5.3.0/600.css" integrity="sha384-v5pkM92zPDiVnHle/1KSWhkRf+GrjLp2VO5HbJNA9Wq0kCCIjbRDk+1EhX6FznC8" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.0/500.css" integrity="sha384-Kc76rmz8/sN1crakstIAL9hO3G6GlkS7LXZxYz6aM3HgNHNuukjqpQ0xmqtD2X1B" crossorigin="anonymous">
 <style>
 /* Three steps in reading order: reference (narrow, left) -> videos (wide, right) -> save (full width). */
 :root{color-scheme:dark;--bg:#121212;--panel:#1b1b1b;--line:#2c2c2c;--text:#ededed;--muted:#959595;--accent:#ff8a3d;--ink:#1b1208;--ref:#ffcf5a;--drop:#161616;--drop-over:#20170f;}
