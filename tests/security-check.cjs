@@ -49,6 +49,19 @@ for (const [url, want] of Object.entries(map.integrity || {})) {
     record(`integrity ${m[1]}/${path.basename(m[2])}`, got === want, got === want ? '' : `importmap ${want} != npm ${got}`);
   } catch (e) { record(`integrity ${url}`, false, e.message.split('\n')[0]); }
 }
+// inline HEVC decoder WASM (not covered by SRI) must be byte-identical to the published package file
+{
+  const m = html.match(/__def\("libav-hevc-wasm",function\(module\)\{module\.exports="([A-Za-z0-9+/=]+)"/);
+  const spec = (html.match(/@suemor\/libav-hevc@([0-9.]+)/) || [])[1];
+  if (!m || !spec) record('inline WASM matches npm', false, 'inline WASM or libav-hevc version not found');
+  else try {
+    const inline = Buffer.from(m[1], 'base64');
+    const pkgWasm = fs.readFileSync(npmFile(`@suemor/libav-hevc@${spec}`, 'dist/' + fs.readdirSync(path.dirname(npmFile(`@suemor/libav-hevc@${spec}`, 'dist/x'))).find(f => /\.wasm\.wasm$/.test(f))));
+    const manifest = JSON.parse(fs.readFileSync(npmFile(`@suemor/libav-hevc@${spec}`, 'manifest.json'), 'utf8'));
+    const same = inline.equals(pkgWasm);
+    record('inline WASM matches npm', same, `${inline.length} bytes, FFmpeg ${manifest.ffmpeg}`);
+  } catch (e) { record('inline WASM matches npm', false, e.message.split('\n')[0]); }
+}
 // <link> stylesheets from the CDN must carry integrity matching npm
 for (const [, href, want] of html.matchAll(/<link[^>]*href="(https:\/\/cdn\.jsdelivr\.net\/npm\/[^"]+)"[^>]*integrity="([^"]+)"/g)) {
   const m = href.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/);
