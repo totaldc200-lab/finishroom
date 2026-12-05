@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 55/55 통과 (2026-12-05, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 57/57 통과 (2026-12-06, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.5, @suemor/libav-hevc 0.1.1
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 libav 내장 FFmpeg 9.0(9.0.2 미반영)
 
@@ -21,6 +21,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-06 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-05: 1080p HEVC 화면 멈춤 측정 테스트 추가(내보내기 최대 3.5초). Worker 모드 시험은 다른 출처 Worker 오류로 되돌림. blob+SRI fetch 설계안 작성 | 57/57 | F-05 설계안 구현(blob Worker), F-11 |
 | 2026-12-05 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 테스트 확장: 3시간 상한, MKV·WebM 열기, fuzz 13종(ProRes·MKV·WebM·헤더 손상) | 55/55 | F-11 재빌드 시험, F-05 설계 |
 | 2026-12-04 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-11 조사: 내장 FFmpeg는 9.0(이전 "6.x" 추정 정정). 인라인 WASM과 npm 원본이 같은지 확인하는 테스트 추가(1바이트 변조 시 FAIL 확인) | 41/41 | F-11 FFmpeg 9.0.2 재빌드 시험, F-05 설계 |
 | 2026-12-03 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-03: Google Fonts → jsDelivr @fontsource 5.3.0 + SRI, CSP 축소. 외부 `<link>` integrity·폰트 로드·Google 금지 검사 추가(이전 코드에서 실패 확인). F-07은 iframe 호환을 위해 수용 | 40/40 | 원본에 F-03/F-04 반영, F-11 조사 |

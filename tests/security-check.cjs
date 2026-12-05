@@ -103,6 +103,7 @@ try {
   media.long = ff('long.mp4', ['-f', 'lavfi', '-i', 'color=gray:s=16x16:r=1:d=10860', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']);
   media.mkv = ff('h264.mkv', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=2:r=24', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
   media.webm = ff('vp9.webm', ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=2:r=24', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-b:v', '200k']);
+  media.hevcHd = ff('hevc-1080p.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:d=4:r=30', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-x265-params', 'log-level=error']);
   media.huge = ff('huge.mp4', ['-f', 'lavfi', '-i', 'color=gray:s=8704x4608:d=0.1:r=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
 } catch (e) { record('generate test media (ffmpeg)', false, e.message.split('\n')[0]); }
 // fuzz inputs, seeded so runs are reproducible
@@ -188,6 +189,23 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       const ok = r.added === 1 && v && a && Math.abs(+v.duration - +a.duration) < 0.1;
       record('export keeps audio in sync', ok, a ? `video ${v && v.duration}s / audio ${a.duration}s` : 'no audio track in export');
     } catch (e) { record('export keeps audio in sync', false, e.message); }
+    // F-05: how long the page freezes while the software HEVC decoder works (main-thread stall)
+    if (media.hevcHd) try {
+      const res = await timed(page.evaluate(async u => {
+        let last = performance.now(), worst = 0; const t = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; }, 10);
+        const before = window.__fr.state.clips.length; await window.__fr.load([u]);
+        clearInterval(t); const sw = performance.getEntriesByType('resource').some(e => /decoder-hevc/.test(e.name));
+        return { added: window.__fr.state.clips.length - before, worst: Math.round(worst), sw };
+      }, '/media/hevc-1080p.mp4'), STEP_TIMEOUT * 3);
+      const ex = await timed(page.evaluate(async () => {
+        let last = performance.now(), worst = 0; const t = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; }, 10);
+        const t0 = performance.now(); const b = await window.__fr.exportBlob(window.__fr.state.clips.length - 1);
+        clearInterval(t); return { worst: Math.round(worst), ms: Math.round(performance.now() - t0), size: b && (b.size || b.byteLength) || 0 };
+      }), STEP_TIMEOUT * 5);
+      record('HEVC 1080p export main-thread stall', ex.size > 1000, `longest freeze ${ex.worst} ms over ${ex.ms} ms export (measured only)`);
+      const limit = +(process.env.FR_MAX_STALL_MS || 0);
+      record('HEVC 1080p main-thread stall', res.added === 1 && (!limit || res.worst <= limit), `longest freeze ${res.worst} ms, ${res.sw ? 'software decoder' : 'browser decoder'}${limit ? ` (limit ${limit})` : ' (measured only)'}`);
+    } catch (e) { record('HEVC 1080p main-thread stall', false, e.message); }
     for (const k of ['mkv', 'webm']) if (media[k]) { try { const r = await timed(load(page, path.basename(media[k])), STEP_TIMEOUT); record(`open ${k}`, r.added === 1, r.msg); } catch (e) { record(`open ${k}`, false, e.message); } }
     if (media.long) { const r = await timed(load(page, 'long.mp4'), STEP_TIMEOUT); record('reject over-3h', r.added === 0 && /3|hour|시간|小时/.test(r.msg), r.msg); }
     if (media.huge) { const r = await load(page, 'huge.mp4'); record('reject over-8K', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), r.msg); }
