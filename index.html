@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FinishRoom 종편실</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net/npm/@suemor/libav-hevc@0.1.1/dist/libav-6.10.9.0-decoder-hevc.wasm.mjs; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- integrity: the CDN files must match these hashes byte for byte, or the browser refuses to run them. Update together with the versions. -->
 <script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs"},"integrity":{
@@ -1498,7 +1498,22 @@ async function getLibav(){
  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
  const wasmurl=URL.createObjectURL(new Blob([bytes],{type:"application/wasm"}));
  const mod=await import(LIBAV_URL);
- libav=await mod.default.LibAV({noworker:true,nothreads:true,wasmurl});
+ // Decode in a Worker so long HEVC exports don't freeze the page. A Worker can't start from the CDN
+ // (other origin), so fetch its script with the importmap's integrity hash and start it from a blob.
+ // Anything unexpected falls back to decoding on the page, as before.
+ try{
+  const src=LIBAV_URL.replace(/\.mjs$/,".wasm.mjs");
+  const hash=(JSON.parse(document.querySelector('script[type="importmap"]').textContent).integrity||{})[src];
+  if(!hash)throw Error("no integrity hash for "+src);
+  const res=await fetch(src,{integrity:hash,credentials:"omit"});
+  if(!res.ok)throw Error("HTTP "+res.status);
+  const toImport=URL.createObjectURL(new Blob([await res.arrayBuffer()],{type:"text/javascript"}));
+  libav=await Promise.race([mod.default.LibAV({nothreads:true,wasmurl,toImport}),
+   new Promise((_,rej)=>setTimeout(()=>rej(Error("worker start timeout")),20000))]);
+ }catch(e){
+  console.warn("HEVC decoder runs on the page:",e&&e.message);
+  libav=await mod.default.LibAV({noworker:true,nothreads:true,wasmurl});
+ }
  return libav;
 }
 

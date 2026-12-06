@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 57/57 통과 (2026-12-06, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 58/58 통과 (2026-12-07, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.5, @suemor/libav-hevc 0.1.1
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 libav 내장 FFmpeg 9.0(9.0.2 미반영)
 
@@ -15,12 +15,13 @@
 | (없음) | | | |
 
 ## 질문 / 막힌 것
-- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
+- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 추가로 F-05(2026-12-07): `getLibav()`의 Worker 경로와 CSP connect-src의 디코더 파일 한 개 URL도 옮겨 주세요. 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
 - F-10: 실제 Safari에서의 동작 확인은 사람이 해야 합니다.
 
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-07 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-05: HEVC 디코더를 SRI 검증 blob Worker로 이전(실패 시 페이지 모드로 대체), CSP connect-src에 해시 고정 파일 1개만 추가. 내보내기 최대 멈춤 3.9초→0.8초. Worker 사용 검사(이전 코드에서 FAIL 확인) | 58/58 | YUV→RGBA 변환 개선, F-11 |
 | 2026-12-06 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-05: 1080p HEVC 화면 멈춤 측정 테스트 추가(내보내기 최대 3.5초). Worker 모드 시험은 다른 출처 Worker 오류로 되돌림. blob+SRI fetch 설계안 작성 | 57/57 | F-05 설계안 구현(blob Worker), F-11 |
 | 2026-12-05 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 테스트 확장: 3시간 상한, MKV·WebM 열기, fuzz 13종(ProRes·MKV·WebM·헤더 손상) | 55/55 | F-11 재빌드 시험, F-05 설계 |
 | 2026-12-04 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-11 조사: 내장 FFmpeg는 9.0(이전 "6.x" 추정 정정). 인라인 WASM과 npm 원본이 같은지 확인하는 테스트 추가(1바이트 변조 시 FAIL 확인) | 41/41 | F-11 FFmpeg 9.0.2 재빌드 시험, F-05 설계 |

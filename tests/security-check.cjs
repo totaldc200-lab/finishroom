@@ -72,7 +72,7 @@ for (const [, href, want] of html.matchAll(/<link[^>]*href="(https:\/\/cdn\.jsde
 for (const [tag] of html.matchAll(/<link[^>]*href="https?:\/\/[^"]+"[^>]*>/g)) if (!/integrity="sha384-/.test(tag) && !/rel="preconnect"/.test(tag)) record(`integrity on ${tag.slice(0, 80)}`, false, 'external <link> without integrity');
 // every CDN URL used in code must be covered by an integrity hash
 const linked = new Set([...html.matchAll(/<link[^>]*href="([^"]+)"[^>]*integrity=/g)].map(m => m[1]));
-for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]+/g) || [])) {
+for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);]+/g) || [])) {
   if (!(u in (map.integrity || {})) && !linked.has(u) && !/\.wasm\.mjs$/.test(u)) record(`integrity covers ${u}`, false, 'URL used without a hash');
 }
 
@@ -82,7 +82,8 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s)]
   const dir = n => ((csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '').split(/\s+/).slice(1));
   record('guard: CSP meta present', !!csp);
   const conn = dir('connect-src');
-  record('guard: CSP connect-src limited to self/blob/data', conn.length > 0 && conn.every(x => ["'self'", 'blob:', 'data:'].includes(x)), conn.join(' '));
+  // connect-src may only add exact CDN file URLs that are pinned by an integrity hash (the HEVC worker script)
+  record('guard: CSP connect-src limited to self/blob/data + pinned files', conn.length > 0 && conn.every(x => ["'self'", 'blob:', 'data:'].includes(x) || (/^https:\/\/cdn\.jsdelivr\.net\/npm\/.+\.[a-z]+$/.test(x) && x in (map.integrity || {}))), conn.join(' '));
   record('guard: CSP default-src none, no wildcards', dir('default-src').join(' ') === "'none'" && !/(^|\s)\*(\s|;|$)|https:\s|http:\s/.test(csp + ' '));
   record('guard: CSP base-uri/form-action/object-src locked', ["base-uri", "form-action", "object-src"].every(d => dir(d).join(' ') === "'none'"));
   record('guard: referrer no-referrer', /<meta name="referrer" content="no-referrer">/.test(html));
@@ -132,7 +133,7 @@ async function withPage(opts, fn) {
   const browser = await chromium.launch(LAUNCH);
   const page = await browser.newPage();
   const seen = { hosts: new Set(), csp: [], errors: [] };
-  page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); });
+  page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); if (/HEVC decoder runs on the page/.test(m.text())) seen.pageDecoder = m.text(); });
   page.on('pageerror', e => seen.errors.push(e.message));
   await page.addInitScript(() => { window.__FR_TEST = true; });
   await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
@@ -165,7 +166,7 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
 
 (async () => {
   // 2. function + 4. limits + 6. privacy
-  const seen = await withPage({}, async page => {
+  const seen = await withPage({}, async (page, live) => {
     const fontsOk = await page.evaluate(async () => Promise.all(['400 16px "IBM Plex Sans KR"', '600 16px "IBM Plex Sans KR"', '500 16px "IBM Plex Mono"'].map(async f => (await document.fonts.load(f, '가A')).length > 0 && document.fonts.check(f, '가A'))));
     record('fonts load from pinned CDN', fontsOk.every(Boolean), JSON.stringify(fontsOk));
     for (const k of ['h264', 'hevc10', 'prores']) {
@@ -202,6 +203,9 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
         const t0 = performance.now(); const b = await window.__fr.exportBlob(window.__fr.state.clips.length - 1);
         clearInterval(t); return { worst: Math.round(worst), ms: Math.round(performance.now() - t0), size: b && (b.size || b.byteLength) || 0 };
       }), STEP_TIMEOUT * 5);
+      // the worker script is fetched (with its integrity hash) instead of imported into the page
+      const viaFetch = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => /decoder-hevc\.wasm\.mjs/.test(e.name)).map(e => e.initiatorType).join(','));
+      record('HEVC decoder runs in a Worker (F-05)', /fetch/.test(viaFetch) && !live.pageDecoder, `worker script loaded via: ${viaFetch || 'none'}${live.pageDecoder ? '; ' + live.pageDecoder : ''}`);
       record('HEVC 1080p export main-thread stall', ex.size > 1000, `longest freeze ${ex.worst} ms over ${ex.ms} ms export (measured only)`);
       const limit = +(process.env.FR_MAX_STALL_MS || 0);
       record('HEVC 1080p main-thread stall', res.added === 1 && (!limit || res.worst <= limit), `longest freeze ${res.worst} ms, ${res.sw ? 'software decoder' : 'browser decoder'}${limit ? ` (limit ${limit})` : ' (measured only)'}`);
