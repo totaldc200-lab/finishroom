@@ -201,8 +201,11 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       const ex = await timed(page.evaluate(async () => {
         let last = performance.now(), worst = 0; const t = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; }, 10);
         const t0 = performance.now(); const b = await window.__fr.exportBlob(window.__fr.state.clips.length - 1);
-        clearInterval(t); return { worst: Math.round(worst), ms: Math.round(performance.now() - t0), size: b && (b.size || b.byteLength) || 0 };
+        clearInterval(t); const u = new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b.buffer || b);
+        let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000));
+        return { worst: Math.round(worst), ms: Math.round(performance.now() - t0), size: u.length, b64: btoa(s) };
       }), STEP_TIMEOUT * 5);
+      fs.writeFileSync(path.join(CACHE, 'export-hevc-1080p.mp4'), Buffer.from(ex.b64, 'base64')); // kept for colour comparisons
       // the worker script is fetched (with its integrity hash) instead of imported into the page
       const viaFetch = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => /decoder-hevc\.wasm\.mjs/.test(e.name)).map(e => e.initiatorType).join(','));
       record('HEVC decoder runs in a Worker (F-05)', /fetch/.test(viaFetch) && !live.pageDecoder, `worker script loaded via: ${viaFetch || 'none'}${live.pageDecoder ? '; ' + live.pageDecoder : ''}`);
