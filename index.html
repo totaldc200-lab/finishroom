@@ -1913,6 +1913,13 @@ async function saveLocal(todo){
  state.lastSaved=paths[paths.length-1]||null;
  setStatus([t("xSavedLocal",{n:paths.length}),...failures].join("\n"));
 }
+// Name for a saved file: drop control and text-direction characters (they can disguise the extension,
+// e.g. "clip\u202Egnp.mp4" shows as "clipmp4.png") and characters file systems refuse.
+function saveName(name){
+ const base=String(name).replace(/\.[^.]+$/,"").replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"")
+  .replace(/[<>:"/\\|?*]/g,"_").replace(/[. ]+$/,"").slice(0,150);
+ return (base||"clip")+"_FinishRoom.mp4";
+}
 async function saveAll(){
  const todo=state.clips.filter((c,i)=>corrected(i));
  if(isLocal())return saveLocal(todo);
@@ -1922,7 +1929,7 @@ async function saveAll(){
  if(!downloads&&window.showDirectoryPicker){try{dir=await window.showDirectoryPicker({mode:"readwrite"});}catch(e){if(e.name==="AbortError")return;}}
  const failures=[];let saved=0;
  for(let i=0;i<todo.length;i++){
-  const clip=todo[i],outName=clip.name.replace(/\.[^.]+$/,"")+"_FinishRoom.mp4";
+  const clip=todo[i],outName=saveName(clip.name);
   setStatus(t("xSaving",{i:i+1,n:todo.length,p:0}));
   try{
    const writable=dir?await (await dir.getFileHandle(outName,{create:true})).createWritable():null;
@@ -2123,7 +2130,7 @@ document.addEventListener("drop",e=>{e.preventDefault();const f=[...e.dataTransf
 window.addEventListener("unhandledrejection",e=>{state.busy=false;setStatus(String(e.reason&&e.reason.message||e.reason));render();});
 render();
 // Test hooks for automated checks only: off unless the test runner sets window.__FR_TEST before load.
-if(window.__FR_TEST)window.__fr={state,
+if(window.__FR_TEST)window.__fr={state,saveName:i=>saveName(state.clips[i].name),
  load:async(urls,asRef)=>{const files=[];for(const u of urls){const b=await (await fetch(u)).blob();files.push(new File([b],u.split("/").pop().split("?")[0],{type:b.type||"video/mp4"}));}
   await guard(()=>asRef?setReferenceFile(files):addClips(files),asRef?"ref":"clip");return state.clips.length;},
  exportBlob:async i=>{const c=state.clips[i];window.__frProgress=0;return exportClip(c.file,scenesOf(c),LUT_SIZE,null,p=>{window.__frProgress=p;},clipSharpen(c));},

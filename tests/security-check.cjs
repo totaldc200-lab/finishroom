@@ -90,6 +90,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: test hook gated by __FR_TEST', /if\(window\.__FR_TEST\)window\.__fr=/.test(html) && !/[^)]window\.__fr=\{/.test(html.replace(/if\(window\.__FR_TEST\)window\.__fr=\{/g, '')));
   record('guard: local mode limited to localhost', /__FR_LOCAL&&\/\^\(localhost/.test(html));
   record('guard: no Google Fonts (privacy, F-03)', !/fonts\.(googleapis|gstatic)\.com/.test(html));
+  record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
 }
 
@@ -244,6 +245,24 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     record('forged local mode sends nothing to /api', posts.length === 0, posts.join(', '));
     await browser.close();
   }
+  // XSS / spoofing through file names: names are shown on the page and reused for the saved file
+  if (media.h264) await withPage({}, async (page, live) => {
+    const buf = fs.readFileSync(media.h264);
+    const names = ['<img src=x onerror="window.__xss=1">.mp4', '"><svg onload=window.__xss=1>.mp4', 'clip\u202Egnp.mp4', 'a\u0000b\u0007c.mp4'];
+    for (const name of names) { await page.setInputFiles('#clip-input', { name, mimeType: 'video/mp4', buffer: buf }); await page.waitForTimeout(1500); }
+    await page.waitForFunction(() => window.__fr.state.clips.length >= 2 || window.__fr.state.status.clip, null, { timeout: STEP_TIMEOUT }).catch(() => {});
+    const r = await page.evaluate(() => ({ xss: window.__xss, imgs: document.querySelectorAll('img[src="x"], svg[onload]').length,
+      shown: window.__fr.state.clips.map(c => c.name), text: document.body.innerText.includes('<img src=x') }));
+    record('file names cannot inject HTML/script', !r.xss && r.imgs === 0, `clips ${r.shown.length}, injected ${r.imgs}, shown as text ${r.text}`);
+    // the saved file name must not carry bidi overrides or control characters (spoofed extensions)
+    const idx = r.shown.findIndex(n => /\u202E/.test(n));
+    if (idx >= 0) {
+      const dl = page.waitForEvent('download', { timeout: STEP_TIMEOUT * 2 }).catch(() => null);
+      const outName = await page.evaluate(i => window.__fr.saveName ? window.__fr.saveName(i) : null, idx);
+      const fname = outName || (await dl.then(d => d && d.suggestedFilename()));
+      record('saved file name has no bidi/control characters', !!fname && !/[\u0000-\u001f\u202A-\u202E\u2066-\u2069]/.test(fname), JSON.stringify(fname));
+    } else record('saved file name has no bidi/control characters', false, 'clip with bidi name did not load');
+  });
   // 3. tamper
   if (media.h264) await withPage({ tamper: true }, async (page, s) => {
     const r = await load(page, 'h264.mp4');
