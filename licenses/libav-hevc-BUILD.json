@@ -1,0 +1,14 @@
+{
+  "what": "HEVC decoder (WASM + JS glue) used by index.html; inline WASM and vendor/libav-hevc/*.wasm.mjs",
+  "ffmpeg": "9.0.3",
+  "ffmpegSource": "https://github.com/FFmpeg/FFmpeg tag n9.0.3 (git archive, repacked as ffmpeg-9.0.3.tar.xz)",
+  "libavjsSource": "https://github.com/suemor233/libav.js commit 1b4c2d032d509861ac85e75cf77ec17c6705d16f (= @suemor/libav-hevc 0.1.1)",
+  "emscripten": "6.0.5",
+  "make": "make PWD=$PWD FFMPEG_VERSION=9.0.3 LIBAVJS_VERSION=6.10.9.0 AR=emar RANLIB=emranlib OPTFLAGS=-O3 LIBAVJS_MAXIMUM_MEMORY=805306368 LIBAVJS_PTHREAD_POOL_SIZE=5 LIBAVJS_PTHREAD_STACK_SIZE=1048576 dist/libav-6.10.9.0-decoder-hevc.wasm.mjs",
+  "sha256": {
+    "libav-6.10.9.0-decoder-hevc.wasm.wasm": "605599558158b32f7082ab8aa35cdcbb8347e112d4331359f189ffdf81035bcd",
+    "libav-6.10.9.0-decoder-hevc.wasm.mjs": "8f216c6a23ad9907ee957d5fa3bd36598bf36a95b26909983f80a1ff4a2c0e2f"
+  },
+  "reproducibility": "The same recipe with FFmpeg 9.0 reproduces the npm @suemor/libav-hevc 0.1.1 files byte for byte (checked 2026-12-12).",
+  "license": "LGPL-2.1-or-later (FFmpeg, libav.js); see libav-hevc-LICENSE.md and libav-hevc-THIRD-PARTY-LICENSES.txt"
+}

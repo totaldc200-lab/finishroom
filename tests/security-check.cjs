@@ -40,6 +40,7 @@ function npmFile(spec, file) {
   return path.join(dir, 'package', file);
 }
 for (const [url, want] of Object.entries(map.integrity || {})) {
+  if (url.startsWith('./')) continue; // same-origin files are checked against the recorded build below
   const m = url.match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[^/]+\/)?[^@/]+@[^/]+)\/(.+)$/);
   if (!m) { record(`integrity ${url}`, false, 'not a jsDelivr npm URL'); continue; }
   try {
@@ -49,18 +50,21 @@ for (const [url, want] of Object.entries(map.integrity || {})) {
     record(`integrity ${m[1]}/${path.basename(m[2])}`, got === want, got === want ? '' : `importmap ${want} != npm ${got}`);
   } catch (e) { record(`integrity ${url}`, false, e.message.split('\n')[0]); }
 }
-// inline HEVC decoder WASM (not covered by SRI) must be byte-identical to the published package file
+// inline HEVC decoder WASM (not covered by SRI) and its self-hosted glue must match the recorded reproducible build
 {
   const m = html.match(/__def\("libav-hevc-wasm",function\(module\)\{module\.exports="([A-Za-z0-9+/=]+)"/);
-  const spec = (html.match(/@suemor\/libav-hevc@([0-9.]+)/) || [])[1];
-  if (!m || !spec) record('inline WASM matches npm', false, 'inline WASM or libav-hevc version not found');
-  else try {
-    const inline = Buffer.from(m[1], 'base64');
-    const pkgWasm = fs.readFileSync(npmFile(`@suemor/libav-hevc@${spec}`, 'dist/' + fs.readdirSync(path.dirname(npmFile(`@suemor/libav-hevc@${spec}`, 'dist/x'))).find(f => /\.wasm\.wasm$/.test(f))));
-    const manifest = JSON.parse(fs.readFileSync(npmFile(`@suemor/libav-hevc@${spec}`, 'manifest.json'), 'utf8'));
-    const same = inline.equals(pkgWasm);
-    record('inline WASM matches npm', same, `${inline.length} bytes, FFmpeg ${manifest.ffmpeg}`);
-  } catch (e) { record('inline WASM matches npm', false, e.message.split('\n')[0]); }
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(ROOT, 'licenses/libav-hevc-BUILD.json'), 'utf8'));
+    const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+    const inline = m ? Buffer.from(m[1], 'base64') : Buffer.alloc(0);
+    record('inline WASM matches recorded build', !!m && sha(inline) === rec.sha256['libav-6.10.9.0-decoder-hevc.wasm.wasm'], `${inline.length} bytes, FFmpeg ${rec.ffmpeg}`);
+    const glue = fs.readFileSync(path.join(ROOT, 'vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs'));
+    record('decoder glue matches recorded build', sha(glue) === rec.sha256['libav-6.10.9.0-decoder-hevc.wasm.mjs']);
+    const want = (map.integrity || {})['./vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs'];
+    record('decoder glue pinned by importmap integrity', want === 'sha384-' + crypto.createHash('sha384').update(glue).digest('base64'), want || 'no entry');
+    const [maj, min, pat] = rec.ffmpeg.split('.').map(Number);
+    record('decoder FFmpeg >= 9.0.3 (HEVC NULL-deref fix d3231a0)', maj > 9 || (maj === 9 && (min > 0 || (pat || 0) >= 3)), rec.ffmpeg);
+  } catch (e) { record('inline WASM matches recorded build', false, e.message.split('\n')[0]); }
 }
 // <link> stylesheets from the CDN must carry integrity matching npm
 for (const [, href, want] of html.matchAll(/<link[^>]*href="(https:\/\/cdn\.jsdelivr\.net\/npm\/[^"]+)"[^>]*integrity="([^"]+)"/g)) {
@@ -137,12 +141,13 @@ async function withPage(opts, fn) {
   page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); if (/HEVC decoder runs on the page/.test(m.text())) seen.pageDecoder = m.text(); });
   page.on('pageerror', e => seen.errors.push(e.message));
   await page.addInitScript(() => { window.__FR_TEST = true; });
+  if (opts.noWorker) await page.addInitScript(() => { window.Worker = function () { throw new Error('Worker disabled for test'); }; });
   await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
   await page.route('**/*', async r => {
     const u = new URL(r.request().url()); seen.hosts.add(u.hostname);
     if (u.hostname === 'app.test') {
-      const f = u.pathname === '/' ? path.join(ROOT, 'index.html') : path.join(MEDIA, path.basename(u.pathname));
-      return r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.html') ? 'text/html' : 'application/octet-stream' });
+      const f = u.pathname === '/' ? path.join(ROOT, 'index.html') : u.pathname.startsWith('/vendor/') ? path.join(ROOT, path.normalize(u.pathname).replace(/^\/+/, '')) : path.join(MEDIA, path.basename(u.pathname));
+      return r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.html') ? 'text/html' : f.endsWith('.mjs') ? 'text/javascript' : 'application/octet-stream' });
     }
     if (u.hostname === 'cdn.jsdelivr.net') {
       const local = cdnFiles[u.pathname.replace(/^\/npm\//, '')] || (() => {
@@ -262,6 +267,11 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       const fname = outName || (await dl.then(d => d && d.suggestedFilename()));
       record('saved file name has no bidi/control characters', !!fname && !/[\u0000-\u001f\u202A-\u202E\u2066-\u2069]/.test(fname), JSON.stringify(fname));
     } else record('saved file name has no bidi/control characters', false, 'clip with bidi name did not load');
+  });
+  // fallback: without Worker support the decoder must still load (on the page) with the matching glue
+  if (media.hevc10) await withPage({ noWorker: true }, async (page, live) => {
+    try { const r = await timed(load(page, 'hevc10.mp4'), STEP_TIMEOUT); record('HEVC opens without Worker (fallback)', r.added === 1 && !!live.pageDecoder, r.msg || (live.pageDecoder ? 'page decoder used' : 'fallback not used')); }
+    catch (e) { record('HEVC opens without Worker (fallback)', false, e.message); }
   });
   // 3. tamper
   if (media.h264) await withPage({ tamper: true }, async (page, s) => {

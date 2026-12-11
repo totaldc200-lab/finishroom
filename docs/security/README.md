@@ -9,7 +9,7 @@
 | F-05 | 2026-11-04 | Low | 대부분 수정(브랜치) | HEVC 디코더 Worker 이전으로 최대 멈춤 3.9초→0.75초. 남은 주원인은 화면 스레드의 VideoFrame 생성(프로파일 41초/46초) → 내보내기 Worker 이전 필요 |
 | F-09 | 2026-11-05 | Med | 수정(브랜치) | mediabunny·prores 1.65.2로 업그레이드, integrity 해시 갱신 |
 | F-10 | 2026-11-06 | Info | 확인 필요 | Safari의 importmap integrity 관련 WebKit 버그. PR #1 머지 전 실제 Safari 확인 |
-| F-11 | 2026-11-09 | Med | 진행 중 | 내장 FFmpeg 9.0. 9.0.3에 HEVC 디코더 NULL 역참조(OSS-Fuzz) 등 수정 3건 → 9.0.3 재빌드 중. 9.0 재현 빌드는 npm과 바이트 동일 확인 |
+| F-11 | 2026-11-09 | Med | 수정(브랜치) | HEVC 디코더를 FFmpeg 9.0.3으로 재빌드(OSS-Fuzz NULL 역참조 수정 포함). 재현 빌드 기록 licenses/libav-hevc-BUILD.*, 테스트로 고정 |
 | F-12 | 2026-11-14 | Low | 수정(브랜치) | mediabunny·prores 1.66.5로 업그레이드, `tests/security-check.cjs` 25/25 통과 |
 | F-13 | 2026-12-02 | Med | 완화(정적 검사) | index.html이 비공개 원본에서 빌드되어 저장소에서 한 보안 수정이 덮어써질 수 있음. 정적 검사 8건으로 누락 감지 |
 | F-14 | 2026-12-09 | Low | 수정(브랜치) | 저장 파일 이름의 방향 제어·제어 문자로 확장자 위장 가능 → saveName()으로 정리 |

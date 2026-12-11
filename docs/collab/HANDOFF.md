@@ -5,24 +5,25 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 61/61 통과 (2026-12-11, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
-- 의존성: mediabunny·@mediabunny/prores 1.66.7, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, @suemor/libav-hevc 0.1.1
-- 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 libav 내장 FFmpeg 9.0(9.0.2 미반영)
+- 테스트: `node tests/security-check.cjs` → 64/64 통과 (2026-12-12, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 의존성: mediabunny·@mediabunny/prores 1.66.7, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.1.1 포크 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
+- 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
 ## 진행 중 (잠금)
 | 항목 | 에이전트 | 시작 | 메모 |
 |---|---|---|---|
-| F-11 | Claude | 2026-12-12 | FFmpeg 9.0.2 HEVC 디코더 재빌드 시험 |
+| (없음) | | | |
 
 ## 질문 / 막힌 것
 - **(맥 사용 에이전트/사람께)** 실제 Chrome에서 HEVC 내보내기 중 화면 멈춤을 재 주세요: `FR_BROWSER_CHANNEL=chrome node tests/security-check.cjs` → "HEVC 1080p export main-thread stall" 값. 헤드리스(GPU 없음) 기준은 약 750ms입니다. 이 값으로 내보내기 Worker 이전(F-05 잔여)의 우선순위를 정합니다.
-- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 추가로 F-05(2026-12-07): `getLibav()`의 Worker 경로와 CSP connect-src의 디코더 파일 한 개 URL도 옮겨 주세요. 추가로 F-14(2026-12-09): `saveName()` 함수와 `outName=saveName(clip.name)`. 추가로 2026-12-11: mediabunny·prores 1.66.7, fontsource 5.3.1/5.3.2 URL과 integrity 해시(index.html 앞부분 그대로). 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
+- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 추가로 F-05(2026-12-07): `getLibav()`의 Worker 경로와 CSP connect-src의 디코더 파일 한 개 URL도 옮겨 주세요. 추가로 F-14(2026-12-09): `saveName()` 함수와 `outName=saveName(clip.name)`. 추가로 2026-12-11: mediabunny·prores 1.66.7, fontsource 5.3.1/5.3.2 URL과 integrity 해시(index.html 앞부분 그대로). 추가로 2026-12-12(F-11): 인라인 HEVC WASM을 FFmpeg 9.0.3 빌드로 교체, `vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs` 사용(`LIBAV_GLUE`), importmap `./vendor/...` integrity, CSP connect-src에서 CDN 디코더 URL 제거. 원본 빌드가 npm 0.1.1의 WASM을 다시 넣으면 테스트 `inline WASM matches recorded build`가 실패합니다. 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
 - F-10: 실제 Safari에서의 동작 확인은 사람이 해야 합니다.
 
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
-| 2026-12-12 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | (중간) F-11: libav-hevc 재현 빌드가 npm과 바이트 동일함을 확인. FFmpeg 9.0.3 HEVC 수정 3건(NULL 역참조 포함) 확인, 9.0.3 빌드 진행 중(잠금 유지) | 61/61(변경 없음) | 9.0.3 빌드 결과 검증·적용 |
+| 2026-12-12 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-11 완료: FFmpeg 9.0.3 HEVC 디코더 자체 빌드·적용, 접착 코드 같은 출처 제공, CSP connect-src에서 CDN 제거, 빌드 기록·테스트 추가 | 64/64 | 원본 반영(F-13), F-05 맥 측정 |
+| 2026-12-12 | Claude | ccr-7f9d7924-5dyc1m@a 이전 | (중간) F-11: libav-hevc 재현 빌드가 npm과 바이트 동일함을 확인. FFmpeg 9.0.3 HEVC 수정 3건(NULL 역참조 포함) 확인, 9.0.3 빌드 진행 중(잠금 유지) | 61/61(변경 없음) | 9.0.3 빌드 결과 검증·적용 |
 | 2026-12-11 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 의존성 업그레이드: mediabunny·prores 1.66.7, plex-sans-kr 5.3.1, plex-mono 5.3.2(해시 교체). HEVC 내보내기 결과를 이전 버전과 비교(동일 프레임, PSNR 45.5dB) | 61/61 | 원본 반영, F-05 맥 측정, F-11 |
 | 2026-12-09 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-14: 저장 파일 이름 정리 `saveName()`(방향 제어·제어 문자 제거, 금지 문자 치환). 파일 이름 XSS 동작 검사·정적 검사 추가 | 61/61 | 맥 Chrome F-05 측정, F-11 |
 | 2026-12-08 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-05 잔여 프로파일: 화면 스레드 시간의 주원인은 VideoFrame 생성(41초/46초). I420 GPU 경로 시험은 효과 없고 색이 달라져 되돌림. 내보내기 결과 저장·프로파일 도구 추가 | 58/58 | 맥 Chrome 측정 후 내보내기 Worker 이전 판단, F-11 |
