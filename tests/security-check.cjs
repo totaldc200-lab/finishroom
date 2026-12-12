@@ -63,6 +63,14 @@ for (const [url, want] of Object.entries(map.integrity || {})) {
     const want = (map.integrity || {})['./vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs'];
     record('decoder glue pinned by importmap integrity', want === 'sha384-' + crypto.createHash('sha384').update(glue).digest('base64'), want || 'no entry');
     const [maj, min, pat] = rec.ffmpeg.split('.').map(Number);
+    // newer FFmpeg point release on the same branch -> rebuild with tests/tools/rebuild-hevc.sh <version> --apply
+    try {
+      const tags = execFileSync('git', ['ls-remote', '--tags', 'https://github.com/FFmpeg/FFmpeg', `n${maj}.${min}.*`], { encoding: 'utf8', timeout: 30000 })
+        .split('\n').map(l => (l.match(/refs\/tags\/n(\d+\.\d+\.\d+)$/) || [])[1]).filter(Boolean);
+      const newest = tags.sort((a, b) => a.split('.').map(Number).reduce((r, x, i) => r || x - b.split('.').map(Number)[i], 0)).pop();
+      const behind = newest && newest.split('.').map(Number)[2] > (pat || 0);
+      record('decoder FFmpeg is the newest point release', !behind, behind ? `FFmpeg ${newest} is out: run tests/tools/rebuild-hevc.sh ${newest} --apply` : `newest ${newest || 'unknown'}`);
+    } catch (e) { record('decoder FFmpeg is the newest point release', true, 'could not check (offline): ' + e.message.split('\n')[0]); }
     record('decoder FFmpeg >= 9.0.3 (HEVC NULL-deref fix d3231a0)', maj > 9 || (maj === 9 && (min > 0 || (pat || 0) >= 3)), rec.ffmpeg);
   } catch (e) { record('inline WASM matches recorded build', false, e.message.split('\n')[0]); }
 }
