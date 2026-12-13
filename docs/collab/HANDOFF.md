@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 65/65 통과 (2026-12-13, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 66/66 통과 (2026-12-14, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.7, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.1.1 포크 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-14 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | FFmpeg 9.1 평가: 9.0.3의 HEVC 수정(QP 75)이 9.1에 없어 9.0.3 유지. 상위 브랜치 패치 릴리스 감시 검사 추가 | 66/66 | 9.1.1 나오면 평가, F-13, F-05 맥 측정 |
 | 2026-12-13 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-11 후속: 디코더 재빌드 스크립트 `tests/tools/rebuild-hevc.sh` 추가(빈 폴더에서 기록과 같은 sha256 확인), 새 FFmpeg 9.0.x 태그 감시 검사 추가 | 65/65 | 원본 반영(F-13), F-05 맥 측정 |
 | 2026-12-12 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-11 완료: FFmpeg 9.0.3 HEVC 디코더 자체 빌드·적용, 접착 코드 같은 출처 제공, CSP connect-src에서 CDN 제거, 빌드 기록·테스트 추가 | 64/64 | 원본 반영(F-13), F-05 맥 측정 |
 | 2026-12-12 | Claude | ccr-7f9d7924-5dyc1m@a 이전 | (중간) F-11: libav-hevc 재현 빌드가 npm과 바이트 동일함을 확인. FFmpeg 9.0.3 HEVC 수정 3건(NULL 역참조 포함) 확인, 9.0.3 빌드 진행 중(잠금 유지) | 61/61(변경 없음) | 9.0.3 빌드 결과 검증·적용 |

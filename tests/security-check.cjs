@@ -71,6 +71,14 @@ for (const [url, want] of Object.entries(map.integrity || {})) {
       const behind = newest && newest.split('.').map(Number)[2] > (pat || 0);
       record('decoder FFmpeg is the newest point release', !behind, behind ? `FFmpeg ${newest} is out: run tests/tools/rebuild-hevc.sh ${newest} --apply` : `newest ${newest || 'unknown'}`);
     } catch (e) { record('decoder FFmpeg is the newest point release', true, 'could not check (offline): ' + e.message.split('\n')[0]); }
+    // newer release branch: an x.y.0 tag can lack fixes backported to the older branch later
+    // (n9.1 lacks 9.0.3's HEVC QP-75 fix), so move only once that branch has a point release (x.y.1+)
+    try {
+      const vers = execFileSync('git', ['ls-remote', '--tags', 'https://github.com/FFmpeg/FFmpeg', 'n*'], { encoding: 'utf8', timeout: 30000 })
+        .split('\n').map(l => (l.match(/refs\/tags\/n(\d+)\.(\d+)(?:\.(\d+))?$/) || []).slice(1).map(Number)).filter(v => v.length && (v[0] > maj || (v[0] === maj && v[1] > min)));
+      const ready = vers.filter(v => v[2] >= 1).map(v => v.join('.'));
+      record('decoder FFmpeg branch has no newer patched release', !ready.length, ready.length ? `FFmpeg ${ready.join(', ')} out: evaluate rebuild-hevc.sh on it` : `newer x.y.0 only: ${vers.map(v => v.slice(0, 2).join('.')).join(', ') || 'none'}`);
+    } catch (e) { record('decoder FFmpeg branch has no newer patched release', true, 'could not check (offline): ' + e.message.split('\n')[0]); }
     record('decoder FFmpeg >= 9.0.3 (HEVC NULL-deref fix d3231a0)', maj > 9 || (maj === 9 && (min > 0 || (pat || 0) >= 3)), rec.ffmpeg);
   } catch (e) { record('inline WASM matches recorded build', false, e.message.split('\n')[0]); }
 }
