@@ -112,6 +112,9 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: no Google Fonts (privacy, F-03)', !/fonts\.(googleapis|gstatic)\.com/.test(html));
   record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
+  // frame-threaded HEVC decoding deadlocks on a damaged PPS (seen with FFmpeg 6.1.1 on fuzz hvcc-pps-2); keep it single-threaded
+  { const calls = html.match(/LibAV\(\{[^}]*\}\)/g) || [];
+    record('guard: HEVC decoder stays single-threaded (nothreads)', calls.length > 0 && calls.every(c => /nothreads:true/.test(c)), `${calls.length} LibAV() call(s)`); }
 }
 
 // ---------- test media ----------
@@ -145,6 +148,22 @@ if (media.h264 && media.hevc10) {
   if (media.webm) { const wb = fs.readFileSync(media.webm); for (let i = 0; i < 2; i++) fuzz[`flip-webm-${i}.webm`] = flip(wb, 40); }
   // header-level damage: every 4th byte of the first 4 KB scrambled (box/element sizes and counts)
   fuzz['scrambled-header.mp4'] = (() => { const b = Buffer.from(h); for (let i = 0; i < 4096; i += 4) b[i] = Math.floor(rnd() * 256); return b; })();
+  // HEVC parameter-set damage: bytes inside the hvcC box (VPS/SPS/PPS) feed the decoder's ps/QP-table code,
+  // where FFmpeg 9.0.3 fixed bugs; random whole-file flips almost never land there
+  const hv = v.indexOf('hvcC');
+  if (hv > 4) {
+    // walk the hvcC NAL arrays and keep only VPS(32)/SPS(33)/PPS(34) payloads (x265 also stores a long SEI here)
+    const ps = []; let p = hv + 4 + 22; const arrays = v[p++];
+    for (let a = 0; a < arrays; a++) {
+      const type = v[p] & 0x3f, n = v.readUInt16BE(p + 1); p += 3;
+      for (let k = 0; k < n; k++) { const len = v.readUInt16BE(p); if (type >= 32 && type <= 34) ps.push([type, p + 4, len - 2]); p += 2 + len; } // skip 2-byte NAL header
+    }
+    for (let i = 0; i < 6 && ps.length; i++) {
+      const [type, off, len] = ps[i % ps.length], b = Buffer.from(v);
+      for (let k = 0; k < 3; k++) b[off + Math.floor(rnd() * len)] = Math.floor(rnd() * 256);
+      fuzz[`hvcc-${{ 32: 'vps', 33: 'sps', 34: 'pps' }[type]}-${i}.mp4`] = b;
+    }
+  }
   for (const [n, b] of Object.entries(fuzz)) fs.writeFileSync(path.join(MEDIA, n), b);
 }
 
