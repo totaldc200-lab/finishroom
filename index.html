@@ -6,9 +6,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- integrity: the CDN files must match these hashes byte for byte, or the browser refuses to run them. Update together with the versions. -->
-<script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs"},"integrity":{
-"https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs":"sha384-ix26VISdnXRp7YcLsndLdtaIgdQUIP1M2pK6c2Mb04E4SWSE96e8PfV+b/c4QShU",
-"https://cdn.jsdelivr.net/npm/@mediabunny/prores@1.66.7/dist/bundles/mediabunny-prores.min.mjs":"sha384-LVlYU2NoXmPN8GB5+iH96K36J+Tqj+47TyPr4QeveG3OthlYROmyVH5u4HJcrJPo",
+<script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs"},"integrity":{
+"https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs":"sha384-Beo3SiGBDl8fGofUYw5nV0txFpcr11jjfjtbG4ksUxkJfCNUCI1VfX7uirqYnvAt",
+"https://cdn.jsdelivr.net/npm/@mediabunny/prores@1.66.8/dist/bundles/mediabunny-prores.min.mjs":"sha384-DmUyFqepJPIEQ5cHz+FjC/jtCsk2R8DTXLVD1v0DlpFLc5cdx3+AQ9ffLebfshtJ",
 "https://cdn.jsdelivr.net/npm/@suemor/libav-hevc@0.1.1/dist/libav-6.10.9.0-decoder-hevc.mjs":"sha384-wnYsXOKrqjwTE/phlpeHh4ZvA5maux3CNElzdMAy5CwG6UVth2UMHp1fTB4OWsEz",
 "./vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs":"sha384-J7EZY/GKjgmF+kkKVnNMMby0zgJV8D2gZBjehFMbnJM5h21ndkduvWSUm7KScIu6"}}</script>
 <meta name="description" content="Make every clip look like your reference: automatic color matching in the browser.">
@@ -1440,7 +1440,7 @@ module.exports={createLutRenderer,createCpuRenderer,sharpenPixels};
 __def("exporter",function(module,exports,require){
 // Re-encodes a clip with its scene LUTs applied to every frame (Mediabunny + WebCodecs), keeping the audio.
 const {createLutRenderer,createCpuRenderer}=require("./render.js");
-const MEDIABUNNY_URL="https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs";
+const MEDIABUNNY_URL="https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs";
 let mediabunny=null;
 const lib=async()=>mediabunny||(mediabunny=await import(MEDIABUNNY_URL));
 
@@ -1485,7 +1485,7 @@ __def("codecs",function(module,exports,require){
 // ProRes (stock footage) via the official Mediabunny extension, and HEVC incl. 10-bit (Higgsfield and other
 // AI video, on Macs/PCs without HEVC hardware) via an FFmpeg HEVC decoder compiled to WebAssembly.
 // Both are only loaded after the browser has said it can't decode the file itself.
-const PRORES_URL="https://cdn.jsdelivr.net/npm/@mediabunny/prores@1.66.7/dist/bundles/mediabunny-prores.min.mjs";
+const PRORES_URL="https://cdn.jsdelivr.net/npm/@mediabunny/prores@1.66.8/dist/bundles/mediabunny-prores.min.mjs";
 const LIBAV_URL="https://cdn.jsdelivr.net/npm/@suemor/libav-hevc@0.1.1/dist/libav-6.10.9.0-decoder-hevc.mjs";
 // The decoder itself is our own build with FFmpeg 9.0.3 (see licenses/libav-hevc-BUILD.md); its JS glue must match the
 // WASM byte for byte, so it is served from this site and pinned in the importmap.
