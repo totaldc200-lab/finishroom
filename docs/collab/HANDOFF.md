@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 73/73 통과 (2026-12-16, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 73/73 통과 (2026-12-17, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.1.1 포크 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-17 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 조사: hvcc-pps-2 멀티스레드 교착은 FFmpeg 6.1.1에서만 재현, 네이티브 9.0.3·9.1(스레드 2–16)에서는 재현 안 됨 → 이미 고쳐진 구버전 문제. 앱 코드 변경 없음 | 73/73 | F-13, F-05 맥 측정, 9.1.1 감시 |
 | 2026-12-16 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | mediabunny·prores 1.66.8 업그레이드(디코드 반복 멈춤·잘린 파일·메모리 누수 수정 포함), integrity 교체. HEVC 내보내기 비교 PSNR 45.4dB | 73/73 | 원본 반영(F-13), 9.0.3 멀티스레드 교착 확인 |
 | 2026-12-15 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | HEVC VPS/SPS/PPS 표적 fuzz 6개 추가(앱 디코더 정상). 시스템 FFmpeg 6.1.1 멀티스레드 HEVC가 hvcc-pps-2에서 교착됨을 발견 → 디코더 단일 스레드 유지 검사 추가 | 73/73 | 네이티브 9.0.3 멀티스레드 재현 확인, F-13, F-05 |
 | 2026-12-14 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | FFmpeg 9.1 평가: 9.0.3의 HEVC 수정(QP 75)이 9.1에 없어 9.0.3 유지. 상위 브랜치 패치 릴리스 감시 검사 추가 | 66/66 | 9.1.1 나오면 평가, F-13, F-05 맥 측정 |
