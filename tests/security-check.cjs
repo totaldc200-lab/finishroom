@@ -164,6 +164,17 @@ if (media.h264 && media.hevc10) {
       fuzz[`hvcc-${{ 32: 'vps', 33: 'sps', 34: 'pps' }[type]}-${i}.mp4`] = b;
     }
   }
+  // ProRes frame/picture header damage (turbores decoder): 'icpf' + frame header (size, version, creator, width, height, ...)
+  // then the picture header and slice index table; whole-file flips mostly hit slice data instead
+  if (media.prores) {
+    const pr = fs.readFileSync(media.prores), frames = [];
+    for (let j = pr.indexOf('icpf'); j > 0; j = pr.indexOf('icpf', j + 4)) frames.push(j);
+    const each = f => { const b = Buffer.from(pr); for (const j of frames) f(b, j, j + 4 + pr.readUInt16BE(j + 4)); return b; };
+    fuzz['prores-dim-huge.mov'] = each((b, j) => { b.writeUInt16BE(0xffff, j + 12); b.writeUInt16BE(0xffff, j + 14); });
+    fuzz['prores-dim-zero.mov'] = each((b, j) => { b.writeUInt16BE(0, j + 12); b.writeUInt16BE(0, j + 14); });
+    for (let i = 0; i < 3; i++) fuzz[`prores-framehdr-${i}.mov`] = each((b, j) => { for (let k = 0; k < 4; k++) b[j + 4 + Math.floor(rnd() * pr.readUInt16BE(j + 4))] = Math.floor(rnd() * 256); });
+    for (let i = 0; i < 2; i++) fuzz[`prores-pichdr-${i}.mov`] = each((b, j, p) => { for (let k = 0; k < 4; k++) b[p + Math.floor(rnd() * 48)] = Math.floor(rnd() * 256); });
+  }
   for (const [n, b] of Object.entries(fuzz)) fs.writeFileSync(path.join(MEDIA, n), b);
 }
 
