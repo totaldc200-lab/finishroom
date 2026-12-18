@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 80/80 통과 (2026-12-18, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 90/90 통과 (2026-12-19, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.1.1 포크 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-19 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | MKV·WebM EBML 크기 필드 표적 fuzz 10개 추가(트리 탐색으로 실제 요소 대상). 앱은 모두 멈춤 없이 처리 | 90/90 | F-13, F-05, F-10(Safari 27.3) |
 | 2026-12-18 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | ProRes 프레임·픽처 헤더 표적 fuzz 7개 추가(크기 65535/0, 헤더 변조). 앱은 모두 거부, 네이티브 ffmpeg으로 헤더 오류 유발 확인 | 80/80 | F-13, F-05, F-10(Safari 27.3) |
 | 2026-12-17 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 조사: hvcc-pps-2 멀티스레드 교착은 FFmpeg 6.1.1에서만 재현, 네이티브 9.0.3·9.1(스레드 2–16)에서는 재현 안 됨 → 이미 고쳐진 구버전 문제. 앱 코드 변경 없음 | 73/73 | F-13, F-05 맥 측정, 9.1.1 감시 |
 | 2026-12-16 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | mediabunny·prores 1.66.8 업그레이드(디코드 반복 멈춤·잘린 파일·메모리 누수 수정 포함), integrity 교체. HEVC 내보내기 비교 PSNR 45.4dB | 73/73 | 원본 반영(F-13), 9.0.3 멀티스레드 교착 확인 |

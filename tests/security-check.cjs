@@ -175,6 +175,29 @@ if (media.h264 && media.hevc10) {
     for (let i = 0; i < 3; i++) fuzz[`prores-framehdr-${i}.mov`] = each((b, j) => { for (let k = 0; k < 4; k++) b[j + 4 + Math.floor(rnd() * pr.readUInt16BE(j + 4))] = Math.floor(rnd() * 256); });
     for (let i = 0; i < 2; i++) fuzz[`prores-pichdr-${i}.mov`] = each((b, j, p) => { for (let k = 0; k < 4; k++) b[p + Math.floor(rnd() * 48)] = Math.floor(rnd() * 256); });
   }
+  // Matroska/WebM: rewrite EBML element size fields (same vint length) to "unknown" (all ones) or a huge value,
+  // and corrupt CodecPrivate. Elements are found by walking the EBML tree, not by byte search (SeekHead repeats IDs).
+  const ebml = buf => {
+    const vint = (o, keepMarker) => { const f = buf[o]; let len = 1; while (len <= 8 && !(f & (0x80 >> (len - 1)))) len++; if (len > 8) return null;
+      let v = keepMarker ? f : f & (0xff >> len); for (let k = 1; k < len; k++) v = v * 256 + buf[o + k]; return { len, v }; };
+    const masters = new Set(['18538067', '1654ae6b', 'ae', '1f43b675']), out = [];
+    const walk = (from, to, depth) => { for (let o = from; o < to && depth < 4;) {
+      const id = vint(o, true), sz = id && vint(o + id.len); if (!id || !sz) return;
+      const hid = buf.subarray(o, o + id.len).toString('hex'), data = o + id.len + sz.len, unknown = sz.v === 2 ** (7 * sz.len) - 1;
+      out.push({ hid, sizeAt: o + id.len, szLen: sz.len, data, size: sz.v });
+      if (masters.has(hid)) walk(data, unknown ? to : Math.min(to, data + sz.v), depth + 1);
+      if (unknown) return; o = data + sz.v; } };
+    walk(0, buf.length, 0); return out;
+  };
+  const setSize = (b, el, allOnes) => { for (let k = 0; k < el.szLen; k++) b[el.sizeAt + k] = 0xff; b[el.sizeAt] = 0xff >> (el.szLen - 1); if (!allOnes) b[el.sizeAt + el.szLen - 1] = 0xfe; };
+  for (const [kind, file] of [['mkv', media.mkv], ['webm', media.webm]]) {
+    if (!file) continue;
+    const src = fs.readFileSync(file), els = ebml(src), find = h => els.find(e => e.hid === h);
+    const cases = { 'tracks-huge': ['1654ae6b', false], 'tracks-unknown': ['1654ae6b', true], 'cluster-huge': ['1f43b675', false], 'block-huge': ['a3', false], 'codecpriv-huge': ['63a2', false] };
+    for (const [name, [h, allOnes]] of Object.entries(cases)) { const el = find(h); if (!el) continue; const b = Buffer.from(src); setSize(b, el, allOnes); fuzz[`ebml-${kind}-${name}.${kind}`] = b; }
+    const cp = find('63a2');
+    if (cp && cp.size > 4) { const b = Buffer.from(src); for (let k = 0; k < 4; k++) b[cp.data + Math.floor(rnd() * cp.size)] = Math.floor(rnd() * 256); fuzz[`ebml-${kind}-codecpriv-flip.${kind}`] = b; }
+  }
   for (const [n, b] of Object.entries(fuzz)) fs.writeFileSync(path.join(MEDIA, n), b);
 }
 
