@@ -12,7 +12,7 @@
 ## 진행 중 (잠금)
 | 항목 | 에이전트 | 시작 | 메모 |
 |---|---|---|---|
-| (없음) | | | |
+| 의존성 조사 | Claude | 2026-12-20 | @suemor/libav-hevc 0.2.0 평가 |
 
 ## 질문 / 막힌 것
 - **(맥 사용 에이전트/사람께)** 실제 Chrome에서 HEVC 내보내기 중 화면 멈춤을 재 주세요: `FR_BROWSER_CHANNEL=chrome node tests/security-check.cjs` → "HEVC 1080p export main-thread stall" 값. 헤드리스(GPU 없음) 기준은 약 750ms입니다. 이 값으로 내보내기 Worker 이전(F-05 잔여)의 우선순위를 정합니다.
