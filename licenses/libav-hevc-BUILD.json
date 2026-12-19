@@ -2,13 +2,13 @@
   "what": "HEVC decoder (WASM + JS glue) used by index.html; inline WASM and vendor/libav-hevc/*.wasm.mjs",
   "ffmpeg": "9.0.3",
   "ffmpegSource": "https://github.com/FFmpeg/FFmpeg tag n9.0.3 (git archive, repacked as ffmpeg-9.0.3.tar.xz)",
-  "libavjsSource": "https://github.com/suemor233/libav.js commit 1b4c2d032d509861ac85e75cf77ec17c6705d16f (= @suemor/libav-hevc 0.1.1)",
+  "libavjsSource": "https://github.com/suemor233/libav.js commit d152e7d48ec002c111414da287384c0b88bc818a (= @suemor/libav-hevc 0.2.0)",
   "emscripten": "6.0.5",
-  "make": "make PWD=$PWD FFMPEG_VERSION=9.0.3 LIBAVJS_VERSION=6.10.9.0 AR=emar RANLIB=emranlib OPTFLAGS=-O3 LIBAVJS_MAXIMUM_MEMORY=805306368 LIBAVJS_PTHREAD_POOL_SIZE=5 LIBAVJS_PTHREAD_STACK_SIZE=1048576 dist/libav-6.10.9.0-decoder-hevc.wasm.mjs",
+  "make": "make PWD=$PWD FFMPEG_VERSION=9.0.3 LIBAVJS_VERSION=6.10.9.0 AR=emar RANLIB=emranlib OPTFLAGS=\"-O3 -msimd128\" LIBAVJS_FFMPEG_ARCH=wasm32 LIBAVJS_FFMPEG_CFLAGS=-msimd128 LIBAVJS_MAXIMUM_MEMORY=805306368 LIBAVJS_PTHREAD_POOL_SIZE=5 LIBAVJS_PTHREAD_STACK_SIZE=1048576 dist/libav-6.10.9.0-decoder-hevc.wasm.mjs",
   "sha256": {
-    "libav-6.10.9.0-decoder-hevc.wasm.wasm": "605599558158b32f7082ab8aa35cdcbb8347e112d4331359f189ffdf81035bcd",
-    "libav-6.10.9.0-decoder-hevc.wasm.mjs": "8f216c6a23ad9907ee957d5fa3bd36598bf36a95b26909983f80a1ff4a2c0e2f"
+    "libav-6.10.9.0-decoder-hevc.wasm.wasm": "4c896f1296f37d37b8f4d5ee0e93b8c36eccdd9abca722c43bc5a533d2b1bd09",
+    "libav-6.10.9.0-decoder-hevc.wasm.mjs": "0fbcafa79d7d9e7d26eeebf90177450bde42d424f81b157853d5399964d7ecd8"
   },
-  "reproducibility": "The same recipe with FFmpeg 9.0 reproduces the npm @suemor/libav-hevc 0.1.1 files byte for byte (checked 2026-12-12).",
+  "reproducibility": "The same recipe with the FFmpeg 9.0 source shipped inside the npm package (sources/ffmpeg-9.0.tar.xz) reproduces npm @suemor/libav-hevc 0.2.0 byte for byte (checked 2026-12-20, --simd); 0.1.1 likewise without --simd (2026-12-12). Note: that tarball differs from git tag n9.0 in ~55 files.",
   "license": "LGPL-2.1-or-later (FFmpeg, libav.js); see libav-hevc-LICENSE.md and libav-hevc-THIRD-PARTY-LICENSES.txt"
 }

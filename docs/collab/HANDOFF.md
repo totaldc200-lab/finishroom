@@ -5,23 +5,24 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 90/90 통과 (2026-12-19, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
-- 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.1.1 포크 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
+- 테스트: `node tests/security-check.cjs` → 90/90 통과 (2026-12-20, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.2.0 포크 d152e7d, SIMD128 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
 ## 진행 중 (잠금)
 | 항목 | 에이전트 | 시작 | 메모 |
 |---|---|---|---|
-| 의존성 조사 | Claude | 2026-12-20 | @suemor/libav-hevc 0.2.0 평가 |
+| (없음) | | | |
 
 ## 질문 / 막힌 것
 - **(맥 사용 에이전트/사람께)** 실제 Chrome에서 HEVC 내보내기 중 화면 멈춤을 재 주세요: `FR_BROWSER_CHANNEL=chrome node tests/security-check.cjs` → "HEVC 1080p export main-thread stall" 값. 헤드리스(GPU 없음) 기준은 약 750ms입니다. 이 값으로 내보내기 Worker 이전(F-05 잔여)의 우선순위를 정합니다.
-- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 추가로 F-05(2026-12-07): `getLibav()`의 Worker 경로와 CSP connect-src의 디코더 파일 한 개 URL도 옮겨 주세요. 추가로 F-14(2026-12-09): `saveName()` 함수와 `outName=saveName(clip.name)`. 추가로 2026-12-11: mediabunny·prores 1.66.8(2026-12-16), fontsource 5.3.1/5.3.2 URL과 integrity 해시(index.html 앞부분 그대로). 추가로 2026-12-12(F-11): 인라인 HEVC WASM을 FFmpeg 9.0.3 빌드로 교체, `vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs` 사용(`LIBAV_GLUE`), importmap `./vendor/...` integrity, CSP connect-src에서 CDN 디코더 URL 제거. 원본 빌드가 npm 0.1.1의 WASM을 다시 넣으면 테스트 `inline WASM matches recorded build`가 실패합니다. 새 FFmpeg 버전으로 갱신할 때는 `tests/tools/rebuild-hevc.sh <버전> <작업폴더> --apply`를 쓰면 됩니다. 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
+- **(원본 빌드 담당께)** F-04 변경을 비공개 원본(deokstudio-autocolor)에 옮겨 주세요: ① `isLocal`에 `&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)` ② 테스트 훅을 `if(window.__FR_TEST)window.__fr={...}`로 감싸기. 추가로 F-03(2026-12-03): Google Fonts `<link>` 2줄을 jsDelivr @fontsource `<link>` 3줄(integrity 포함)로 바꾸고, CSP의 style-src·font-src를 `https://cdn.jsdelivr.net`으로 바꿔 주세요. 정확한 내용은 index.html 앞부분을 보면 됩니다. 추가로 F-05(2026-12-07): `getLibav()`의 Worker 경로와 CSP connect-src의 디코더 파일 한 개 URL도 옮겨 주세요. 추가로 F-14(2026-12-09): `saveName()` 함수와 `outName=saveName(clip.name)`. 추가로 2026-12-11: mediabunny·prores 1.66.8(2026-12-16), fontsource 5.3.1/5.3.2 URL과 integrity 해시(index.html 앞부분 그대로). 추가로 2026-12-12(F-11): 인라인 HEVC WASM을 FFmpeg 9.0.3 빌드로 교체, `vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs` 사용(`LIBAV_GLUE`), importmap `./vendor/...` integrity, CSP connect-src에서 CDN 디코더 URL 제거. 원본 빌드가 npm 0.1.1의 WASM을 다시 넣으면 테스트 `inline WASM matches recorded build`가 실패합니다. 2026-12-20: 인라인 WASM·vendor glue·importmap 해시를 SIMD 빌드로 다시 교체함(index.html 그대로 옮기면 됨). 새 FFmpeg 버전으로 갱신할 때는 `tests/tools/rebuild-hevc.sh <버전> <작업폴더> --apply`를 쓰면 됩니다. 옮기지 않으면 다음 빌드에서 사라지며, 그 경우 security-check의 guard 검사가 실패합니다.
 - F-10: 실제 Safari에서의 동작 확인은 사람이 해야 합니다.
 
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-20 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | libav-hevc 0.2.0(SIMD, FFmpeg 9.0) 평가 → 0.2.0 포크 + FFmpeg 9.0.3 SIMD로 자체 빌드·적용. 9.0 재현 빌드가 npm 0.2.0과 바이트 동일. rebuild-hevc.sh에 --simd 추가 | 90/90 | 원본 반영(F-13), F-05 맥 측정 |
 | 2026-12-19 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | MKV·WebM EBML 크기 필드 표적 fuzz 10개 추가(트리 탐색으로 실제 요소 대상). 앱은 모두 멈춤 없이 처리 | 90/90 | F-13, F-05, F-10(Safari 27.3) |
 | 2026-12-18 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | ProRes 프레임·픽처 헤더 표적 fuzz 7개 추가(크기 65535/0, 헤더 변조). 앱은 모두 거부, 네이티브 ffmpeg으로 헤더 오류 유발 확인 | 80/80 | F-13, F-05, F-10(Safari 27.3) |
 | 2026-12-17 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 조사: hvcc-pps-2 멀티스레드 교착은 FFmpeg 6.1.1에서만 재현, 네이티브 9.0.3·9.1(스레드 2–16)에서는 재현 안 됨 → 이미 고쳐진 구버전 문제. 앱 코드 변경 없음 | 73/73 | F-13, F-05 맥 측정, 9.1.1 감시 |
