@@ -1516,7 +1516,10 @@ async function getLibav(){
    new Promise((_,rej)=>setTimeout(()=>rej(Error("worker start timeout")),20000))]);
  }catch(e){
   console.warn("HEVC decoder runs on the page:",e&&e.message);
-  libav=await mod.default.LibAV({noworker:true,nothreads:true,wasmurl,toImport:LIBAV_GLUE});
+  // A browser that can't compile the decoder (no WebAssembly SIMD, e.g. Safari before 16.4) gets the
+  // normal "can't open HEVC here" message instead of the runtime's internal abort text.
+  try{libav=await mod.default.LibAV({noworker:true,nothreads:true,wasmurl,toImport:LIBAV_GLUE});}
+  catch(e2){console.warn("HEVC decoder unavailable:",e2&&e2.message);throw Object.assign(Error("HEVC decoder unavailable"),{codec:"hevc"});}
  }
  return libav;
 }
@@ -1703,6 +1706,9 @@ async function openOrExplain(file,asReference){
   throw Error(t("xBadFile",{name:file.name}));
  }
 }
+// The software HEVC decoder only starts on the first frame, after openMedia; if it can't run here
+// (no WebAssembly SIMD), show the same "can't open HEVC" message as above.
+const explainDecode=(e,file)=>e&&(e.codec==="hevc"||/HEVC decoder unavailable/.test(e.message||""))?Error(t(/\bClaude\//.test(navigator.userAgent)?"xHevcApp":"xHevc",{name:file.name})):e;
 const diff=(a,b)=>{let s=0;for(let i=0;i<a.data.length;i+=4)s+=Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2]);return s/(a.data.length/4*3*255);};
 
 // Finds hard cuts: big jumps between small frames sampled across the clip, then narrows each cut down.
@@ -1777,7 +1783,7 @@ async function analyzeClip(file,onProgress){
    sharpDb=softness(await media.frame(t0,Math.min(1920,media.width||1920)));
   }catch(e){/* unknown: the middle amount is used */}
   return {file,name:file.name,duration:media.duration,scenes:merged,mediaId:media.id,sharpDb};
- }finally{media.close();}
+ }catch(e){throw explainDecode(e,file);}finally{media.close();}
 }
 // Reference: many frames across a video, or one or more images (screenshots of a video the browser can't open).
 function imageFrame(bmp){
@@ -1806,7 +1812,7 @@ async function analyzeReference(files,onProgress){
    copy.stats={...labStats([copy]),t:t0};frames.push(copy);onProgress(frames.length/n);
   }
   return {name:file.name,frames,preview:frames[n>>1]};
- }finally{media.close();}
+ }catch(e){throw explainDecode(e,file);}finally{media.close();}
 }
 
 // ---------- grading ----------

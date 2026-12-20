@@ -211,6 +211,15 @@ async function withPage(opts, fn) {
   page.on('pageerror', e => seen.errors.push(e.message));
   await page.addInitScript(() => { window.__FR_TEST = true; });
   if (opts.noWorker) await page.addInitScript(() => { window.Worker = function () { throw new Error('Worker disabled for test'); }; });
+  // browser that cannot compile the (SIMD) HEVC decoder: any WASM module over 1 MB fails to compile, as on Safari < 16.4
+  if (opts.noBigWasm) await page.addInitScript(() => {
+    const W = WebAssembly, big = b => !!b && (b.byteLength || 0) > 1e6, fail = () => Promise.reject(new W.CompileError('WebAssembly SIMD unsupported (test)'));
+    const inst = W.instantiate.bind(W), comp = W.compile.bind(W);
+    W.instantiate = (src, imp) => big(src) ? fail() : inst(src, imp);
+    W.compile = src => big(src) ? fail() : comp(src);
+    W.instantiateStreaming = (res, imp) => Promise.resolve(res).then(r => r.arrayBuffer()).then(b => W.instantiate(b, imp));
+    W.compileStreaming = res => Promise.resolve(res).then(r => r.arrayBuffer()).then(b => W.compile(b));
+  });
   await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
   await page.route('**/*', async r => {
     const u = new URL(r.request().url()); seen.hosts.add(u.hostname);
@@ -341,6 +350,14 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
   if (media.hevc10) await withPage({ noWorker: true }, async (page, live) => {
     try { const r = await timed(load(page, 'hevc10.mp4'), STEP_TIMEOUT); record('HEVC opens without Worker (fallback)', r.added === 1 && !!live.pageDecoder, r.msg || (live.pageDecoder ? 'page decoder used' : 'fallback not used')); }
     catch (e) { record('HEVC opens without Worker (fallback)', false, e.message); }
+  });
+  // decoder WASM cannot be compiled (no WASM SIMD): HEVC must be refused with a message, the page must stay usable
+  if (media.hevc10 && media.h264) await withPage({ noWorker: true, noBigWasm: true }, async page => {
+    try {
+      const r = await timed(load(page, 'hevc10.mp4'), STEP_TIMEOUT), alive = await timed(page.evaluate(() => 1 + 1), 5000);
+      const h = await timed(load(page, 'h264.mp4'), STEP_TIMEOUT);
+      record('HEVC decoder that cannot compile is refused cleanly', r.added === 0 && /HEVC \(H\.265\)/.test(r.msg || '') && !/Aborted|ASSERTIONS|CompileError|unavailable/.test(r.msg) && alive === 2 && h.added === 1, `hevc: ${r.msg || 'no message'} / h264 after: ${h.added}`);
+    } catch (e) { record('HEVC decoder that cannot compile is refused cleanly', false, e.message); }
   });
   // 3. tamper
   if (media.h264) await withPage({ tamper: true }, async (page, s) => {
