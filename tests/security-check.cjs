@@ -328,6 +328,20 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     record('forged local mode sends nothing to /api', posts.length === 0, posts.join(', '));
     await browser.close();
   }
+  // 20 GB size cap: a sparse 21 GB file (no disk used) picked through the file input must be refused up front,
+  // with the size message and without reading the file
+  if (media.h264) await withPage({}, async page => {
+    const big = path.join(MEDIA, 'over-20gb.mp4'), fd = fs.openSync(big, 'w');
+    try { fs.ftruncateSync(fd, 21 * 1024 ** 3); } finally { fs.closeSync(fd); }
+    try {
+      const t0 = Date.now();
+      await page.setInputFiles('#clip-input', big);
+      await page.waitForFunction(() => /8K|20 ?GB|크거나|过大/.test(window.__fr.state.status.clip || ''), null, { timeout: STEP_TIMEOUT });
+      const r = await page.evaluate(() => ({ n: window.__fr.state.clips.length, msg: window.__fr.state.status.clip }));
+      record('reject over-20GB file (size cap)', r.n === 0 && Date.now() - t0 < 15000, `${r.msg} (${Date.now() - t0} ms)`);
+    } catch (e) { record('reject over-20GB file (size cap)', false, e.message); }
+    finally { fs.rmSync(big, { force: true }); }
+  });
   // XSS / spoofing through file names: names are shown on the page and reused for the saved file
   if (media.h264) await withPage({}, async (page, live) => {
     const buf = fs.readFileSync(media.h264);
