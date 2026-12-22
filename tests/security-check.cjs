@@ -112,6 +112,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: no Google Fonts (privacy, F-03)', !/fonts\.(googleapis|gstatic)\.com/.test(html));
   record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
+  record('guard: decoded frame size checked against MAX_PIXELS', /probe\.codedWidth\*probe\.codedHeight<=MAX_PIXELS/.test(html));
   // frame-threaded HEVC decoding deadlocks on a damaged PPS (seen with FFmpeg 6.1.1 on fuzz hvcc-pps-2); keep it single-threaded
   { const calls = html.match(/LibAV\(\{[^}]*\}\)/g) || [];
     record('guard: HEVC decoder stays single-threaded (nothreads)', calls.length > 0 && calls.every(c => /nothreads:true/.test(c)), `${calls.length} LibAV() call(s)`); }
@@ -131,6 +132,14 @@ try {
   media.hevcHd = ff('hevc-1080p.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:d=4:r=30', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-x265-params', 'log-level=error']);
   media.huge = ff('huge.mp4', ['-f', 'lavfi', '-i', 'color=gray:s=8704x4608:d=0.1:r=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
 } catch (e) { record('generate test media (ffmpeg)', false, e.message.split('\n')[0]); }
+// header that lies about the size: the over-8K stream above with its MP4 tkhd and avc1 sizes rewritten to 16x16
+// (the real size is still in the H.264 SPS); the limit must not trust the container header alone
+if (media.huge) try {
+  const b = Buffer.from(fs.readFileSync(media.huge)), i = b.indexOf('tkhd'), end = i - 4 + b.readUInt32BE(i - 4);
+  b.writeUInt32BE(16 << 16, end - 8); b.writeUInt32BE(16 << 16, end - 4);
+  const j = b.indexOf('avc1', b.indexOf('stsd')); b.writeUInt16BE(16, j + 28); b.writeUInt16BE(16, j + 30);
+  fs.writeFileSync(media.liar = path.join(MEDIA, 'huge-liar.mp4'), b);
+} catch (e) { record('generate size-liar media', false, e.message); }
 // fuzz inputs, seeded so runs are reproducible
 let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
 const fuzz = {};
@@ -300,6 +309,7 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     for (const k of ['mkv', 'webm']) if (media[k]) { try { const r = await timed(load(page, path.basename(media[k])), STEP_TIMEOUT); record(`open ${k}`, r.added === 1, r.msg); } catch (e) { record(`open ${k}`, false, e.message); } }
     if (media.long) { const r = await timed(load(page, 'long.mp4'), STEP_TIMEOUT); record('reject over-3h', r.added === 0 && /3|hour|시간|小时/.test(r.msg), r.msg); }
     if (media.huge) { const r = await load(page, 'huge.mp4'); record('reject over-8K', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), r.msg); }
+    if (media.liar) { const r = await timed(load(page, 'huge-liar.mp4'), STEP_TIMEOUT).catch(e => ({ added: -1, msg: e.message })); record('reject over-8K with a header claiming 16x16', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), `added ${r.added}: ${r.msg}`); }
     // 5. fuzz
     for (const n of Object.keys(fuzz)) {
       try {
@@ -308,6 +318,11 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
         record(`fuzz ${n}`, alive === 2, r.added ? 'accepted (decoded partially)' : 'refused cleanly');
       } catch (e) { record(`fuzz ${n}`, false, e.message); }
     }
+    // a damaged HEVC file that fails to open must not break the decoder for the next file (it crashed the tab)
+    if (media.hevc10 && fuzz['flip-hevc-3.mp4']) try {
+      const bad = await timed(load(page, 'flip-hevc-3.mp4'), STEP_TIMEOUT), ok = await timed(load(page, 'hevc10.mp4'), STEP_TIMEOUT);
+      record('HEVC opens after a damaged HEVC file failed', bad.added === 0 && ok.added === 1, `damaged: ${bad.msg} / next: added ${ok.added}`);
+    } catch (e) { record('HEVC opens after a damaged HEVC file failed', false, e.message); }
   });
   const stray = [...seen.hosts].filter(h => !ALLOWED_HOSTS.has(h));
   record('no requests to unexpected hosts', stray.length === 0, stray.join(', '));

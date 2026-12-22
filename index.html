@@ -1549,8 +1549,17 @@ function hevcDecoderClass(mb){
    const d=this.config.description,extradata=d?new Uint8Array(d instanceof ArrayBuffer?d:d.buffer,d.byteOffset||0,d.byteLength):undefined;
    // The codec id differs between FFmpeg versions, so ask the build for it.
    const codecId=await this.av.AVCodecDescriptor_id(await this.av.avcodec_descriptor_get_by_name("hevc"));
-   const [,c,pkt,frame]=await this.av.ff_init_decoder("hevc",{codecpar:{codec_type:AVMEDIA_TYPE_VIDEO,codec_id:codecId,
-    width:this.config.codedWidth,height:this.config.codedHeight,extradata},time_base:[1,1e6]});
+   let c,pkt,frame;
+   try{
+    [,c,pkt,frame]=await this.av.ff_init_decoder("hevc",{codecpar:{codec_type:AVMEDIA_TYPE_VIDEO,codec_id:codecId,
+     width:this.config.codedWidth,height:this.config.codedHeight,extradata},time_base:[1,1e6]});
+   }catch(e){
+    // A failed open (damaged VPS/SPS/PPS) leaves the decoder instance unusable: the next HEVC file crashed
+    // the tab. Throw this instance away so the next file starts a fresh one.
+    const av=this.av;this.av=null;if(libav===av)libav=null;
+    try{av.terminate&&av.terminate();}catch(e2){/* already gone */}
+    throw e;
+   }
    Object.assign(this,{c,pkt,frame,durations:new Map(),depths:new Map()});
   }
   async depthOf(format){
@@ -1574,7 +1583,7 @@ function hevcDecoderClass(mb){
    // Ready for the next run of packets (Mediabunny flushes before seeking).
    await this.av.avcodec_flush_buffers(this.c);this.durations.clear();
   }
-  async close(){if(this.av)await this.av.ff_free_decoder(this.c,this.pkt,this.frame);}
+  async close(){if(this.av&&this.c)await this.av.ff_free_decoder(this.c,this.pkt,this.frame);}
  };
 }
 
@@ -1629,6 +1638,9 @@ async function openMedia(file){
  const duration=await input.computeDuration();
  if(!(duration<=MAX_SECONDS))throw tooBig();
  const first=Math.max(0,await track.getFirstTimestamp().catch(()=>0)),sinks=new Map();
+ // The container header can lie about the size; check the first decoded frame's real size too.
+ const probe=await new mb.VideoSampleSink(track).getSample(first);
+ if(probe){const ok=probe.codedWidth*probe.codedHeight<=MAX_PIXELS&&probe.displayWidth*probe.displayHeight<=MAX_PIXELS;probe.close();if(!ok)throw tooBig();}
  const sink=width=>{if(!sinks.has(width))sinks.set(width,new mb.CanvasSink(track,{width,poolSize:2}));return sinks.get(width);};
  const clampTime=t=>Math.max(first,Math.min(t,duration-1e-3));
  return {

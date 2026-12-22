@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 92/92 통과 (2026-12-22, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 95/95 통과 (2026-12-23, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 5.3.1·plex-mono 5.3.2, HEVC 디코더는 자체 빌드(libav.js 0.2.0 포크 d152e7d, SIMD128 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-23 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-15 손상 HEVC 후 탭 크래시 수정(실패한 libav 폐기), F-16 헤더 거짓 크기 우회 수정(첫 프레임 크기 확인). 검사 3건 추가. **원본(F-13)에 openMedia probe·SoftHevcDecoder.init/close 변경 반영 필요** | 95/95 | F-15 원인(ASan), F-13, F-05, F-10 |
 | 2026-12-22 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 20GB 크기 상한 검사 추가(21GB 스파스 파일, 49ms에 거부). 누적표 F-09·F-11 갱신. F-10은 WebKit 없어 진행 불가 | 92/92 | F-13, F-05, F-10(사람) |
 | 2026-12-21 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | 디코더 WASM 컴파일 실패(SIMD 미지원) 시 내부 abort 문자열 노출을 xHevc 안내(ko/en/zh)로 교체. noBigWasm 검사 추가 | 91/91 | 원본 반영(F-13), F-05, F-10 |
 | 2026-12-20 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | libav-hevc 0.2.0(SIMD, FFmpeg 9.0) 평가 → 0.2.0 포크 + FFmpeg 9.0.3 SIMD로 자체 빌드·적용. 9.0 재현 빌드가 npm 0.2.0과 바이트 동일. rebuild-hevc.sh에 --simd 추가 | 90/90 | 원본 반영(F-13), F-05 맥 측정 |
