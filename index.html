@@ -1574,11 +1574,15 @@ function hevcDecoderClass(mb){
    }
   }
   async decode(packet){
+   // Mediabunny still calls decode/flush after init() failed; with no decoder the WASM side would write
+   // through null pointers and corrupt its heap.
+   if(!this.c)throw Error("HEVC decoder not open");
    const pts=Math.round(packet.timestamp*1e6);this.durations.set(pts,packet.duration);
    await this.emit(await this.av.ff_decode_multi(this.c,this.pkt,this.frame,
     [{data:packet.data,pts,dts:pts,flags:packet.type==="key"?1:0}],{ignoreErrors:true,copyoutFrame:"video"}));
   }
   async flush(){
+   if(!this.c)throw Error("HEVC decoder not open");
    await this.emit(await this.av.ff_decode_multi(this.c,this.pkt,this.frame,[],{fin:true,ignoreErrors:true,copyoutFrame:"video"}));
    // Ready for the next run of packets (Mediabunny flushes before seeking).
    await this.av.avcodec_flush_buffers(this.c);this.durations.clear();
@@ -1720,7 +1724,9 @@ async function openOrExplain(file,asReference){
 }
 // The software HEVC decoder only starts on the first frame, after openMedia; if it can't run here
 // (no WebAssembly SIMD), show the same "can't open HEVC" message as above.
-const explainDecode=(e,file)=>e&&(e.codec==="hevc"||/HEVC decoder unavailable/.test(e.message||""))?Error(t(/\bClaude\//.test(navigator.userAgent)?"xHevcApp":"xHevc",{name:file.name})):e;
+const explainDecode=(e,file)=>e&&(e.codec==="hevc"||/HEVC decoder unavailable/.test(e.message||""))?Error(t(/\bClaude\//.test(navigator.userAgent)?"xHevcApp":"xHevc",{name:file.name}))
+ // internal decode failures (no frame came out, decoder never opened) get the normal "can't open" text, not the raw key
+ :e&&/^(unreadable|HEVC decoder not open)$/.test(e.message||"")?Error(t("xBadFile",{name:file.name})):e;
 const diff=(a,b)=>{let s=0;for(let i=0;i<a.data.length;i+=4)s+=Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2]);return s/(a.data.length/4*3*255);};
 
 // Finds hard cuts: big jumps between small frames sampled across the clip, then narrows each cut down.

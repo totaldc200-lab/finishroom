@@ -112,6 +112,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: no Google Fonts (privacy, F-03)', !/fonts\.(googleapis|gstatic)\.com/.test(html));
   record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
+  record('guard: HEVC decoder refuses decode/flush when not open', (html.match(/if\(!this\.c\)throw Error\("HEVC decoder not open"\)/g) || []).length >= 2);
   record('guard: decoded frame size checked against MAX_PIXELS', /probe\.codedWidth\*probe\.codedHeight<=MAX_PIXELS/.test(html));
   // frame-threaded HEVC decoding deadlocks on a damaged PPS (seen with FFmpeg 6.1.1 on fuzz hvcc-pps-2); keep it single-threaded
   { const calls = html.match(/LibAV\(\{[^}]*\}\)/g) || [];
@@ -315,7 +316,8 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       try {
         const r = await timed(load(page, n), STEP_TIMEOUT);
         const alive = await timed(page.evaluate(() => 1 + 1), 5000);
-        record(`fuzz ${n}`, alive === 2, r.added ? 'accepted (decoded partially)' : 'refused cleanly');
+        const raw = !r.added && /^(unreadable|threw|HEVC decoder not open)|Error:|undefined/.test(r.msg || '');
+        record(`fuzz ${n}`, alive === 2 && !raw, r.added ? 'accepted (decoded partially)' : raw ? `raw message: ${r.msg}` : 'refused cleanly');
       } catch (e) { record(`fuzz ${n}`, false, e.message); }
     }
     // a damaged HEVC file that fails to open must not break the decoder for the next file (it crashed the tab)
