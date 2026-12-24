@@ -316,10 +316,17 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       try {
         const r = await timed(load(page, n), STEP_TIMEOUT);
         const alive = await timed(page.evaluate(() => 1 + 1), 5000);
-        const raw = !r.added && /^(unreadable|threw|HEVC decoder not open)|Error:|undefined/.test(r.msg || '');
+        // a refusal must show one of the page's own messages (the file name is in all of them), not a decoder's text
+        const raw = !r.added && !(r.msg || '').includes(n);
         record(`fuzz ${n}`, alive === 2 && !raw, r.added ? 'accepted (decoded partially)' : raw ? `raw message: ${r.msg}` : 'refused cleanly');
       } catch (e) { record(`fuzz ${n}`, false, e.message); }
     }
+    // same for the ProRes software decoder: damaged ProRes files, then a good one
+    if (media.prores) try {
+      const bad = []; for (const n of ['flip-prores-0.mov', 'prores-dim-huge.mov', 'prores-framehdr-0.mov']) if (fuzz[n]) bad.push((await timed(load(page, n), STEP_TIMEOUT)).added);
+      const ok = await timed(load(page, 'prores.mov'), STEP_TIMEOUT);
+      record('ProRes opens after damaged ProRes files failed', ok.added === 1, `damaged added ${bad.join(',')} / next: added ${ok.added}`);
+    } catch (e) { record('ProRes opens after damaged ProRes files failed', false, e.message); }
     // a damaged HEVC file that fails to open must not break the decoder for the next file (it crashed the tab)
     if (media.hevc10 && fuzz['flip-hevc-3.mp4']) try {
       const bad = await timed(load(page, 'flip-hevc-3.mp4'), STEP_TIMEOUT), ok = await timed(load(page, 'hevc10.mp4'), STEP_TIMEOUT);

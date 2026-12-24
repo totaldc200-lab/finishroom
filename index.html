@@ -1725,8 +1725,9 @@ async function openOrExplain(file,asReference){
 // The software HEVC decoder only starts on the first frame, after openMedia; if it can't run here
 // (no WebAssembly SIMD), show the same "can't open HEVC" message as above.
 const explainDecode=(e,file)=>e&&(e.codec==="hevc"||/HEVC decoder unavailable/.test(e.message||""))?Error(t(/\bClaude\//.test(navigator.userAgent)?"xHevcApp":"xHevc",{name:file.name}))
- // internal decode failures (no frame came out, decoder never opened) get the normal "can't open" text, not the raw key
- :e&&/^(unreadable|HEVC decoder not open)$/.test(e.message||"")?Error(t("xBadFile",{name:file.name})):e;
+ // any other decode failure (no frame came out, decoder errors such as "Invalid AC code stream.") gets the
+ // normal "can't open" text in the page language instead of the decoder's own English message
+ :(console.warn("decode failed:",e&&e.message),Error(t("xBadFile",{name:file.name})));
 const diff=(a,b)=>{let s=0;for(let i=0;i<a.data.length;i+=4)s+=Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2]);return s/(a.data.length/4*3*255);};
 
 // Finds hard cuts: big jumps between small frames sampled across the clip, then narrows each cut down.
