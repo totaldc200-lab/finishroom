@@ -113,6 +113,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
   record('guard: HEVC decoder refuses decode/flush when not open', (html.match(/if\(!this\.c\)throw Error\("HEVC decoder not open"\)/g) || []).length >= 2);
+  record('guard: reference images limited to 8K pixels', /bmp\.width\*bmp\.height<=MAX_IMAGE_PIXELS/.test(html));
   record('guard: decoded frame size checked against MAX_PIXELS', /probe\.codedWidth\*probe\.codedHeight<=MAX_PIXELS/.test(html));
   // frame-threaded HEVC decoding deadlocks on a damaged PPS (seen with FFmpeg 6.1.1 on fuzz hvcc-pps-2); keep it single-threaded
   { const calls = html.match(/LibAV\(\{[^}]*\}\)/g) || [];
@@ -365,6 +366,27 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       record('reject over-20GB file (size cap)', r.n === 0 && Date.now() - t0 < 15000, `${r.msg} (${Date.now() - t0} ms)`);
     } catch (e) { record('reject over-20GB file (size cap)', false, e.message); }
     finally { fs.rmSync(big, { force: true }); }
+  });
+  // reference images: a normal PNG works; a small PNG declaring more than 8K pixels, and a damaged PNG,
+  // are refused with the page's own messages (not the browser's English decode error)
+  await withPage({}, async page => {
+    const zlib = require('zlib');
+    const png = (w, h) => { const crc = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+      const chunk = (t, b) => { const tb = Buffer.concat([Buffer.from(t), b]), out = Buffer.alloc(tb.length + 8); out.writeUInt32BE(b.length, 0); tb.copy(out, 4); out.writeUInt32BE(crc(tb), tb.length + 4); return out; };
+      const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+      const raw = Buffer.alloc((w * 3 + 1) * h, 0x40); for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+      return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]); };
+    const good = png(640, 360), cases = [['ref-ok.png', good, 'ok'], ['ref-over-8k.png', png(9000, 5000), 'big'], ['ref-damaged.png', Buffer.concat([good.subarray(0, 60), Buffer.alloc(200, 0x55)]), 'bad']];
+    for (const [name, buffer, want] of cases) {
+      try {
+        await page.evaluate(() => { window.__fr.state.ref = null; window.__fr.state.status.ref = ''; });
+        await page.setInputFiles('#ref-input', { name, mimeType: 'image/png', buffer });
+        await page.waitForFunction(() => window.__fr.state.ref || window.__fr.state.status.ref, null, { timeout: STEP_TIMEOUT });
+        const r = await page.evaluate(() => ({ ref: !!window.__fr.state.ref, msg: window.__fr.state.status.ref }));
+        const pass = want === 'ok' ? r.ref : !r.ref && r.msg.includes(name) && (want === 'big' ? /8K|large|크거나|过大/.test(r.msg) : true);
+        record(`reference image ${name}`, pass, r.ref ? 'accepted' : r.msg);
+      } catch (e) { record(`reference image ${name}`, false, e.message); }
+    }
   });
   // XSS / spoofing through file names: names are shown on the page and reused for the saved file
   if (media.h264) await withPage({}, async (page, live) => {

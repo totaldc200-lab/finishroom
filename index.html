@@ -13,9 +13,9 @@
 "./vendor/libav-hevc/libav-6.10.9.0-decoder-hevc.wasm.mjs":"sha384-P2fesUWI19MUXwVDmEI5DFnCs3BnejbLjDWsfWT/IOJhgCIiuOFfEEKcOZWL1I74"}}</script>
 <meta name="description" content="Make every clip look like your reference: automatic color matching in the browser.">
 <!-- Fonts from jsDelivr (same CDN as the code), pinned by integrity; no request goes to Google. -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@5.3.1/400.css" integrity="sha384-qLVaqLxeq6qZ/E40xWR0e+qVlNdUzJDclNn1c7c/YVr3Z54kjleakgc1mPj3zxsF" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@5.3.1/600.css" integrity="sha384-v5pkM92zPDiVnHle/1KSWhkRf+GrjLp2VO5HbJNA9Wq0kCCIjbRDk+1EhX6FznC8" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.3.2/500.css" integrity="sha384-yNKBd5vzmDr5RpPVtXTff/2mezacq/QVWJITKY2ebO/iP0lBdaWiN1pMAmhQAI8T" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@6.0.0/400.css" integrity="sha384-Xy0gqw8Dnk+G1+8UApnQ05UqJnIut23pLjGg1HDHQothCzYGeVsj9+OH9L1RVv3g" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-kr@6.0.0/600.css" integrity="sha384-aKc4EUo1Qfv1R5LFynD0OSAwwNao26fP3OdfP/OaAb7+3MwdGJvjQgxSw00n8Ij1" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@6.0.0/500.css" integrity="sha384-CwqtwnDBdh6DUoe4bIkTbHhmLtw6ac1qmdvG6UY0osOtnePDgqc6GqJPHyErtXmp" crossorigin="anonymous">
 <style>
 /* Three steps in reading order: reference (narrow, left) -> videos (wide, right) -> save (full width). */
 :root{color-scheme:dark;--bg:#121212;--panel:#1b1b1b;--line:#2c2c2c;--text:#ededed;--muted:#959595;--accent:#ff8a3d;--ink:#1b1208;--ref:#ffcf5a;--drop:#161616;--drop-over:#20170f;}
@@ -1805,6 +1805,7 @@ async function analyzeClip(file,onProgress){
  }catch(e){throw explainDecode(e,file);}finally{media.close();}
 }
 // Reference: many frames across a video, or one or more images (screenshots of a video the browser can't open).
+const MAX_IMAGE_PIXELS=8192*4320;
 function imageFrame(bmp){
  const scale=FRAME_W/bmp.width,c=document.createElement("canvas");
  c.width=FRAME_W;c.height=Math.round(bmp.height*scale);
@@ -1816,7 +1817,11 @@ async function analyzeReference(files,onProgress){
  if(images.length){
   const frames=[];
   for(let i=0;i<images.length;i++){
-   const f=imageFrame(await createImageBitmap(images[i]));f.t=i;f.stats={...labStats([f]),t:i};frames.push(f);onProgress((i+1)/images.length);
+   // Same 8K limit as videos (a small PNG can declare a huge size), and the page's own messages
+   // instead of the browser's English decode error.
+   let bmp;try{bmp=await createImageBitmap(images[i]);}catch(e){console.warn("image decode failed:",e&&e.message);throw Error(t("xBadFile",{name:images[i].name}));}
+   if(!(bmp.width*bmp.height<=MAX_IMAGE_PIXELS)){bmp.close();throw Error(t("xTooBig",{name:images[i].name}));}
+   const f=imageFrame(bmp);bmp.close();f.t=i;f.stats={...labStats([f]),t:i};frames.push(f);onProgress((i+1)/images.length);
   }
   const name=images.length>1?t("xRefImages",{name:images[0].name,n:images.length}):images[0].name;
   return {name,frames,preview:frames[0]};
