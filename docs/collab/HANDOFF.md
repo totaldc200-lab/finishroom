@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 101/101 통과 (2026-12-26, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 103/103 통과 (2026-12-27, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr·plex-mono 6.0.0, HEVC 디코더는 자체 빌드(libav.js 0.2.0 포크 d152e7d, SIMD128 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-27 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-16 잔여 확인: 중간에 8K 초과로 바뀌는 H.264·HEVC(16K까지 수동) 모두 탭 유지 → 앱 변경 없이 회귀 검사 2건 추가, 수용 | 103/103 | F-13, F-05, F-10 |
 | 2026-12-26 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-17 참조 이미지 8K 픽셀 상한·다국어 안내(PNG 폭탄 검사 3건). @fontsource 6.0.0 업그레이드(WOFF2만). **원본(F-13)에 analyzeReference 변경과 폰트 링크 3줄 반영 필요** | 101/101 | F-13, F-05, F-10 |
 | 2026-12-25 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | ProRes 손상 후 재사용 검사 추가(정상). 디코더 내부 영어 문구("Invalid AC code stream.") 노출 → explainDecode가 모든 디코드 오류를 xBadFile로. **원본(F-13)에 explainDecode 반영 필요** | 97/97 | F-13, F-05, F-10 |
 | 2026-12-24 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-15 원인 확인(init 실패 후 decode/flush가 널 포인터로 WASM 힙 손상, FFmpeg ASan 정상) → decode/flush 가드 추가. 내부 키 `unreadable` 노출을 xBadFile로 교체. **원본(F-13)에 SoftHevcDecoder.decode/flush·explainDecode 반영 필요** | 96/96 | F-13, F-05, F-10 |

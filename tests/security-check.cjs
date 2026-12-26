@@ -134,6 +134,20 @@ try {
   media.hevcHd = ff('hevc-1080p.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:d=4:r=30', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-x265-params', 'log-level=error']);
   media.huge = ff('huge.mp4', ['-f', 'lavfi', '-i', 'color=gray:s=8704x4608:d=0.1:r=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
 } catch (e) { record('generate test media (ffmpeg)', false, e.message.split('\n')[0]); }
+// resolution that grows mid-stream: a small start (which the first-frame size check sees) and then a key frame
+// above 8K with its own in-band SPS; the page must survive it (H.264 through the browser, HEVC through the WASM decoder)
+for (const [key, codec, extra] of [['midH264', 'libx264', ['-bsf:v', 'h264_mp4toannexb']], ['midHevc', 'libx265', ['-x265-params', 'log-level=error:repeat-headers=1']]]) try {
+  const out = path.join(MEDIA, `mid-${key}.mp4`);
+  if (!fs.existsSync(out)) {
+    const raw = n => path.join(MEDIA, `mid-${key}-${n}.es`), fmt = codec === 'libx264' ? 'h264' : 'hevc', pix = codec === 'libx264' ? 'yuv420p' : 'yuv420p10le';
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=1:r=24', '-c:v', codec, '-pix_fmt', pix, ...extra, '-f', fmt, raw('a')]);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=gray:s=8704x4608:d=0.1:r=10', '-c:v', codec, '-preset', 'ultrafast', '-pix_fmt', pix, ...extra, '-f', fmt, raw('b')]);
+    fs.writeFileSync(raw('ab'), Buffer.concat([fs.readFileSync(raw('a')), fs.readFileSync(raw('b')), fs.readFileSync(raw('a'))]));
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-r', '24', '-f', fmt, '-i', raw('ab'), '-c', 'copy', ...(fmt === 'hevc' ? ['-tag:v', 'hvc1'] : []), out]);
+    for (const n of ['a', 'b', 'ab']) fs.rmSync(raw(n), { force: true });
+  }
+  media[key] = out;
+} catch (e) { record(`generate mid-stream size change (${key})`, false, e.message.split('\n')[0]); }
 // header that lies about the size: the over-8K stream above with its MP4 tkhd and avc1 sizes rewritten to 16x16
 // (the real size is still in the H.264 SPS); the limit must not trust the container header alone
 if (media.huge) try {
@@ -311,6 +325,10 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     for (const k of ['mkv', 'webm']) if (media[k]) { try { const r = await timed(load(page, path.basename(media[k])), STEP_TIMEOUT); record(`open ${k}`, r.added === 1, r.msg); } catch (e) { record(`open ${k}`, false, e.message); } }
     if (media.long) { const r = await timed(load(page, 'long.mp4'), STEP_TIMEOUT); record('reject over-3h', r.added === 0 && /3|hour|시간|小时/.test(r.msg), r.msg); }
     if (media.huge) { const r = await load(page, 'huge.mp4'); record('reject over-8K', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), r.msg); }
+    for (const key of ['midH264', 'midHevc']) if (media[key]) try {
+      const r = await timed(load(page, path.basename(media[key])), STEP_TIMEOUT), next = await timed(load(page, 'h264.mp4'), STEP_TIMEOUT);
+      record(`survive mid-stream jump above 8K (${key})`, next.added === 1 && (r.added === 1 || (r.msg || '').includes('mid-')), `${r.added ? 'accepted' : r.msg}; next file added ${next.added}`);
+    } catch (e) { record(`survive mid-stream jump above 8K (${key})`, false, e.message); }
     if (media.liar) { const r = await timed(load(page, 'huge-liar.mp4'), STEP_TIMEOUT).catch(e => ({ added: -1, msg: e.message })); record('reject over-8K with a header claiming 16x16', r.added === 0 && /8K|large|크거나|过大/.test(r.msg), `added ${r.added}: ${r.msg}`); }
     // 5. fuzz
     for (const n of Object.keys(fuzz)) {
