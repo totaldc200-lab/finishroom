@@ -201,7 +201,8 @@ const STRINGS={
   xStrength:"느낌 강도",xNatural:"자연스럽게",xStrong:"강하게",xHover:"마우스를 올리면 원본",xRefBadge:"★ 기준",xScenes:"장면 {n}개",
   xScan:"장면 나누는 중… {name} {p}%",xRefScan:"기준 분석 중… {p}%",xSave:"보정된 영상 저장하기",xSaveN:"보정된 영상 {n}개 저장하기",
   xSaving:"저장 중 {i}/{n} · {p}%",xSaved:"저장 완료! 영상 {n}개를 {where}에 저장했어요.",xWhereFolder:"고른 폴더",xWhereDownloads:"다운로드 폴더",
-  xFail:"저장하지 못한 영상: {name} ({msg})",xBadFile:"이 브라우저에서 열 수 없는 영상이에요: {name}. 최신 크롬에서 다시 열거나 H.264 MP4로 바꿔서 넣어 주세요. 기준 영상이 ProRes라면 스크린샷을 기준으로 써도 돼요.",
+  xFail:"저장하지 못한 영상: {name} ({msg})",
+  xNoAudio:"{name}: 오디오가 손상되어 영상만 저장했어요.",xBadFile:"이 브라우저에서 열 수 없는 영상이에요: {name}. 최신 크롬에서 다시 열거나 H.264 MP4로 바꿔서 넣어 주세요. 기준 영상이 ProRes라면 스크린샷을 기준으로 써도 돼요.",
   xNeedChrome:"영상 저장은 크롬·엣지 최신 버전에서 할 수 있어요.",xNeedClips:"보정할 영상을 먼저 넣어 주세요.",xRemove:"빼기",xReady:"준비됐어요. 결과를 확인하고 저장하세요.",
   tagline:"방송국 종편실의 후반작업을 버튼 몇 번으로.",
   tabColor:"색보정",tabTitles:"자막·타이틀",tabEffects:"효과",soon:"다음 업데이트에서 추가됩니다.",
@@ -264,7 +265,8 @@ const STRINGS={
   xStrength:"Strength",xNatural:"Natural",xStrong:"Strong",xHover:"Hover for the original",xRefBadge:"★ Reference",xScenes:"{n} scenes",
   xScan:"Finding scenes… {name} {p}%",xRefScan:"Analyzing reference… {p}%",xSave:"Save corrected videos",xSaveN:"Save {n} corrected videos",
   xSaving:"Saving {i}/{n} · {p}%",xSaved:"Done! Saved {n} videos to {where}.",xWhereFolder:"the chosen folder",xWhereDownloads:"your Downloads",
-  xFail:"Could not save: {name} ({msg})",xBadFile:"This browser can't open: {name}. Try the latest Chrome or convert it to H.264 MP4. For a ProRes reference, a screenshot works too.",
+  xFail:"Could not save: {name} ({msg})",
+  xNoAudio:"{name}: the audio is damaged, so only the video was saved.",xBadFile:"This browser can't open: {name}. Try the latest Chrome or convert it to H.264 MP4. For a ProRes reference, a screenshot works too.",
   xNeedChrome:"Saving videos needs a recent Chrome or Edge.",xNeedClips:"Add the videos to correct first.",xRemove:"Remove",xReady:"Ready. Check the results and save.",
   tagline:"Broadcast-style finishing in a few clicks.",
   tabColor:"Color",tabTitles:"Titles",tabEffects:"Effects",soon:"Coming in the next update.",
@@ -327,7 +329,8 @@ const STRINGS={
   xStrength:"强度",xNatural:"自然",xStrong:"强烈",xHover:"悬停查看原片",xRefBadge:"★ 参考",xScenes:"{n} 个场景",
   xScan:"正在划分场景… {name} {p}%",xRefScan:"正在分析参考… {p}%",xSave:"保存校正后的视频",xSaveN:"保存 {n} 个校正后的视频",
   xSaving:"正在保存 {i}/{n} · {p}%",xSaved:"完成！已将 {n} 个视频保存到{where}。",xWhereFolder:"所选文件夹",xWhereDownloads:"下载文件夹",
-  xFail:"无法保存：{name}（{msg}）",xBadFile:"此浏览器无法打开：{name}。请在最新版 Chrome 中重试，或转换为 H.264 MP4。ProRes 参考视频也可以用截图代替。",
+  xFail:"无法保存：{name}（{msg}）",
+  xNoAudio:"{name}：音频已损坏，只保存了视频。",xBadFile:"此浏览器无法打开：{name}。请在最新版 Chrome 中重试，或转换为 H.264 MP4。ProRes 参考视频也可以用截图代替。",
   xNeedChrome:"保存视频需要较新版本的 Chrome 或 Edge。",xNeedClips:"请先添加要校正的视频。",xRemove:"移除",xReady:"准备就绪。查看结果后保存。",
   tagline:"几次点击，完成电视台级的后期精编。",
   tabColor:"调色",tabTitles:"字幕·标题",tabEffects:"特效",soon:"将在下次更新中推出。",
@@ -1450,12 +1453,17 @@ const identity=size=>{const l=new Float32Array(size*size*size*3);let i=0;for(let
 // scenes: [{start (seconds), lut}] in time order; each frame uses the scene it falls in.
 // writable: a FileSystemWritableFileStream (saved straight to disk) or null (returns a Blob).
 // sharpen: {cas, clarity} applied before the LUT (see render.js), or null.
-async function exportClip(file,scenes,size,writable,onProgress,sharpen){
+async function exportClip(file,scenes,size,writable,onProgress,sharpen,onNote){
  const {Input,Output,BlobSource,ALL_FORMATS,Mp4OutputFormat,BufferTarget,StreamTarget,Conversion,QUALITY_VERY_HIGH}=await lib();
  const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS});
  const output=new Output({format:new Mp4OutputFormat(),target:writable?new StreamTarget(writable,{chunked:true}):new BufferTarget()});
  let renderer=null,current=-1;
- const conversion=await Conversion.init({input,output,video:{
+ // A damaged audio setup (e.g. a broken AAC config) would make the whole export fail; keep the picture and drop
+ // only the sound, and say so.
+ const audioTrack=await input.getPrimaryAudioTrack().catch(()=>null);
+ const dropAudio=!!audioTrack&&!(await audioTrack.canDecode().catch(()=>false));
+ if(dropAudio)onNote&&onNote("audio");
+ const conversion=await Conversion.init({input,output,...(dropAudio?{audio:{discard:true}}:{}),video:{
   forceTranscode:true,codec:"avc",quality:QUALITY_VERY_HIGH,
   process:sample=>{
    if(!renderer)renderer=createLutRenderer(sample.displayWidth,sample.displayHeight,sharpen);
@@ -1968,7 +1976,8 @@ async function saveAll(){
   try{
    const writable=dir?await (await dir.getFileHandle(outName,{create:true})).createWritable():null;
    const blob=await exportClip(clip.file,scenesOf(clip),LUT_SIZE,writable,
-    p=>setStatus(t("xSaving",{i:i+1,n:todo.length,p:Math.round(p*100)})),clipSharpen(clip));
+    p=>setStatus(t("xSaving",{i:i+1,n:todo.length,p:Math.round(p*100)})),clipSharpen(clip),
+    note=>{if(note==="audio")failures.push(t("xNoAudio",{name:clip.name}));});
    if(writable)await writable.close();
    else if(downloads){
     try{await downloads.save({filename:outName,data:blob});}
@@ -2167,7 +2176,7 @@ render();
 if(window.__FR_TEST)window.__fr={state,saveName:i=>saveName(state.clips[i].name),
  load:async(urls,asRef)=>{const files=[];for(const u of urls){const b=await (await fetch(u)).blob();files.push(new File([b],u.split("/").pop().split("?")[0],{type:b.type||"video/mp4"}));}
   await guard(()=>asRef?setReferenceFile(files):addClips(files),asRef?"ref":"clip");return state.clips.length;},
- exportBlob:async i=>{const c=state.clips[i];window.__frProgress=0;return exportClip(c.file,scenesOf(c),LUT_SIZE,null,p=>{window.__frProgress=p;},clipSharpen(c));},
+ exportBlob:async i=>{const c=state.clips[i];window.__frProgress=0;window.__frNotes=[];return exportClip(c.file,scenesOf(c),LUT_SIZE,null,p=>{window.__frProgress=p;},clipSharpen(c),n=>window.__frNotes.push(n));},
  // The key scene's primary plan (references, levels, safety zone) and sharpening, for checks.
  plan:i=>{const c=state.clips[i],sc=keyScene(c);primaryLut(sc);return {plan:sc.plan&&{bt:sc.plan.bt,wt:sc.plan.wt,safe:sc.plan.safe,hi:sc.plan.hi,
   anchors:Object.fromEntries(Object.entries(sc.plan.anchors).filter(([,v])=>v&&v.rgb).map(([k,v])=>[k,v.rgb]))},sharpDb:c.sharpDb,sharpen:clipSharpen(c)};},

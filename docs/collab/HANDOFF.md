@@ -5,7 +5,7 @@
 ## 현재 상태 요약
 - 기준 브랜치: `main` (PR #1 머지 완료, dc067d3; 2026-11-30)
 - 소유자 승인: ChatGPT/Codex의 직접 푸시 및 PR 머지 허용. 전체 테스트 통과 및 force-push 금지는 유지.
-- 테스트: `node tests/security-check.cjs` → 103/103 통과 (2026-12-28, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
+- 테스트: `node tests/security-check.cjs` → 105/105 통과 (2026-12-29, Claude 환경 Chromium). 맥에서는 `FR_BROWSER_CHANNEL=chrome`
 - 의존성: mediabunny·@mediabunny/prores 1.66.8, @fontsource plex-sans-kr 6.0.0·plex-mono 6.0.1, HEVC 디코더는 자체 빌드(libav.js 0.2.0 포크 d152e7d, SIMD128 + FFmpeg 9.0.3, licenses/libav-hevc-BUILD.md)
 - 남은 항목: F-05 HEVC 디코더 Worker 분리, F-07 클릭재킹, F-10 Safari 확인(사람), F-11 수정됨(FFmpeg 9.0.3)
 
@@ -22,6 +22,7 @@
 ## 기록
 | 날짜 | 에이전트 | 브랜치@커밋 | 한 일 | 테스트 | 다음 할 일 |
 |---|---|---|---|---|---|
+| 2026-12-29 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-18 손상 AAC 설정 시 오디오만 빼고 내보내기 + xNoAudio 안내(ko/en/zh). AAC fuzz 4종 확인. **원본(F-13)에 exportClip(onNote·audio discard)·saveAll·xNoAudio 반영 필요** | 105/105 | F-13, F-05, F-10 |
 | 2026-12-28 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | @fontsource/ibm-plex-mono 6.0.1 업그레이드(unicode-range만 변경), integrity 교체. **원본(F-13)에 mono 링크 1줄 반영 필요** | 103/103 | F-13, F-05, F-10 |
 | 2026-12-27 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-16 잔여 확인: 중간에 8K 초과로 바뀌는 H.264·HEVC(16K까지 수동) 모두 탭 유지 → 앱 변경 없이 회귀 검사 2건 추가, 수용 | 103/103 | F-13, F-05, F-10 |
 | 2026-12-26 | Claude | ccr-7f9d7924-5dyc1m@(이 커밋) | F-17 참조 이미지 8K 픽셀 상한·다국어 안내(PNG 폭탄 검사 3건). @fontsource 6.0.0 업그레이드(WOFF2만). **원본(F-13)에 analyzeReference 변경과 폰트 링크 3줄 반영 필요** | 101/101 | F-13, F-05, F-10 |

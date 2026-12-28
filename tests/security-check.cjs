@@ -113,6 +113,7 @@ for (const u of new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/[^"'`\s);
   record('guard: saved names go through saveName()', /function saveName\(name\)/.test(html) && /outName=saveName\(/.test(html));
   record('guard: file size/resolution/duration limits present', /MAX_BYTES=/.test(html) && /MAX_PIXELS=/.test(html) && /MAX_SECONDS=/.test(html));
   record('guard: HEVC decoder refuses decode/flush when not open', (html.match(/if\(!this\.c\)throw Error\("HEVC decoder not open"\)/g) || []).length >= 2);
+  record('guard: damaged-audio notice in ko/en/zh', (html.match(/xNoAudio:"/g) || []).length === 3);
   record('guard: reference images limited to 8K pixels', /bmp\.width\*bmp\.height<=MAX_IMAGE_PIXELS/.test(html));
   record('guard: decoded frame size checked against MAX_PIXELS', /probe\.codedWidth\*probe\.codedHeight<=MAX_PIXELS/.test(html));
   // frame-threaded HEVC decoding deadlocks on a damaged PPS (seen with FFmpeg 6.1.1 on fuzz hvcc-pps-2); keep it single-threaded
@@ -299,6 +300,17 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
       const ok = r.added === 1 && v && a && Math.abs(+v.duration - +a.duration) < 0.1;
       record('export keeps audio in sync', ok, a ? `video ${v && v.duration}s / audio ${a.duration}s` : 'no audio track in export');
     } catch (e) { record('export keeps audio in sync', false, e.message); }
+    // damaged AAC setup (AudioSpecificConfig bytes overwritten): the export keeps the picture, drops the sound and says so
+    if (media.aac) try {
+      const src = fs.readFileSync(media.aac), e = src.indexOf('esds'), asc = src.indexOf(Buffer.from([5, 0x80, 0x80, 0x80]), e) + 5, bad = Buffer.from(src);
+      bad[asc] = 0xff; bad[asc + 1] = 0xff; fs.writeFileSync(path.join(MEDIA, 'aac-asc-bad.mp4'), bad);
+      const r = await timed(load(page, 'aac-asc-bad.mp4'), STEP_TIMEOUT);
+      const ex = await timed(page.evaluate(async () => { const b = await window.__fr.exportBlob(window.__fr.state.clips.length - 1); const u = new Uint8Array(await b.arrayBuffer());
+        let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000)); return { b64: btoa(s), notes: window.__frNotes }; }), STEP_TIMEOUT * 2);
+      const out = path.join(CACHE, 'export-aac-bad.mp4'); fs.writeFileSync(out, Buffer.from(ex.b64, 'base64'));
+      const types = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'json', out], { encoding: 'utf8' })).streams.map(x => x.codec_type);
+      record('export with damaged audio keeps the video', r.added === 1 && types.includes('video') && !types.includes('audio') && ex.notes.includes('audio'), `streams ${types.join('+')}, notes ${ex.notes}`);
+    } catch (e) { record('export with damaged audio keeps the video', false, e.message.split('\n')[0]); }
     // F-05: how long the page freezes while the software HEVC decoder works (main-thread stall)
     if (media.hevcHd) try {
       const res = await timed(page.evaluate(async u => {
