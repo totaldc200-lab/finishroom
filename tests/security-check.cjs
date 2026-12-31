@@ -232,7 +232,7 @@ const ctype = f => /\.css$/.test(f) ? 'text/css' : /\.woff2$/.test(f) ? 'font/wo
 async function withPage(opts, fn) {
   const browser = await chromium.launch(LAUNCH);
   const page = await browser.newPage();
-  const seen = { hosts: new Set(), csp: [], errors: [] };
+  const seen = { hosts: new Set(), csp: [], errors: [], cdn: new Set() };
   page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); if (/HEVC decoder runs on the page/.test(m.text())) seen.pageDecoder = m.text(); });
   page.on('pageerror', e => seen.errors.push(e.message));
   await page.addInitScript(() => { window.__FR_TEST = true; });
@@ -248,7 +248,7 @@ async function withPage(opts, fn) {
   });
   await page.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.log('Content Security Policy violation: ' + e.violatedDirective + ' ' + e.blockedURI)); });
   await page.route('**/*', async r => {
-    const u = new URL(r.request().url()); seen.hosts.add(u.hostname);
+    const u = new URL(r.request().url()); seen.hosts.add(u.hostname); if (u.hostname === 'cdn.jsdelivr.net') seen.cdn.add(u.origin + u.pathname);
     if (u.hostname === 'app.test') {
       const f = u.pathname === '/' ? path.join(ROOT, 'index.html') : u.pathname.startsWith('/vendor/') ? path.join(ROOT, path.normalize(u.pathname).replace(/^\/+/, '')) : path.join(MEDIA, path.basename(u.pathname));
       return r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.html') ? 'text/html' : f.endsWith('.mjs') ? 'text/javascript' : 'application/octet-stream' });
@@ -365,6 +365,14 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
     } catch (e) { record('HEVC opens after a damaged HEVC file failed', false, e.message); }
   });
   const stray = [...seen.hosts].filter(h => !ALLOWED_HOSTS.has(h));
+  // every CDN file the page really fetched is pinned: by an integrity hash, or (font files, which @font-face
+  // cannot hash) under the exact @fontsource package@version whose CSS is hashed
+  {
+    const hashed = new Set([...Object.keys(map.integrity || {}), ...linked]);
+    const fontPkgs = new Set([...linked].map(u => (u.match(/\/npm\/(@fontsource\/[^@/]+@\d+\.\d+\.\d+)\//) || [])[1]).filter(Boolean));
+    const unpinned = [...seen.cdn].filter(u => !hashed.has(u) && !(() => { const m = u.match(/\/npm\/(@fontsource\/[^@/]+@\d+\.\d+\.\d+)\/files\/[\w.-]+\.woff2$/); return m && fontPkgs.has(m[1]); })());
+    record('every CDN file fetched at run time is pinned', seen.cdn.size > 0 && unpinned.length === 0, `${seen.cdn.size} files${unpinned.length ? '; unpinned: ' + unpinned.slice(0, 3).join(', ') : ''}`);
+  }
   record('no requests to unexpected hosts', stray.length === 0, stray.join(', '));
   record('no CSP / integrity violations', seen.csp.length === 0, seen.csp.slice(0, 3).join(' | '));
 
