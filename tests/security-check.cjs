@@ -231,7 +231,7 @@ const ctype = f => /\.css$/.test(f) ? 'text/css' : /\.woff2$/.test(f) ? 'font/wo
 // ---------- browser ----------
 async function withPage(opts, fn) {
   const browser = await chromium.launch(LAUNCH);
-  const page = await browser.newPage();
+  const page = await browser.newPage(opts.locale ? { locale: opts.locale } : {});
   const seen = { hosts: new Set(), csp: [], errors: [], cdn: new Set() };
   page.on('console', m => { if (/Content Security Policy|integrity/i.test(m.text())) seen.csp.push(m.text()); if (/HEVC decoder runs on the page/.test(m.text())) seen.pageDecoder = m.text(); });
   page.on('pageerror', e => seen.errors.push(e.message));
@@ -425,6 +425,16 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() =>
         record(`reference image ${name}`, pass, r.ref ? 'accepted' : r.msg);
       } catch (e) { record(`reference image ${name}`, false, e.message); }
     }
+  });
+  // refusals in Korean and Chinese browsers: the page's own message in that language, with the file name,
+  // for the size limit, an unreadable file and a decoder error (all fixed in English first)
+  for (const [locale, script] of [['ko-KR', /[\uac00-\ud7a3]/], ['zh-CN', /[\u4e00-\u9fff]/]]) await withPage({ locale }, async page => {
+    const names = ['huge.mp4', 'garbage.mp4', 'flip-prores-0.mov'].filter(n => fs.existsSync(path.join(MEDIA, n))), bad = [];
+    for (const n of names) {
+      try { const r = await timed(load(page, n), STEP_TIMEOUT); if (r.added || !r.msg.includes(n) || !script.test(r.msg) || /can't|too large|Invalid|Error/.test(r.msg)) bad.push(`${n}: ${r.added ? 'accepted' : r.msg}`); }
+      catch (e) { bad.push(`${n}: ${e.message}`); }
+    }
+    record(`refusal messages in ${locale}`, names.length === 3 && bad.length === 0, bad.length ? bad.join(' | ') : `${names.length} files`);
   });
   // XSS / spoofing through file names: names are shown on the page and reused for the saved file
   if (media.h264) await withPage({}, async (page, live) => {
